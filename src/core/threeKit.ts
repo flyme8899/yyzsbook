@@ -1,5 +1,6 @@
 /** Three.js 舞台：柔和光、低多边形材质、自写轨道控件（鼠标 / 触摸 / 双指缩放） */
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { C, H } from './palette';
 
 export type Stage = {
@@ -119,7 +120,16 @@ export function clamp(v: number, a: number, b: number) {
 
 export function createStage(
   host: HTMLElement,
-  opts: { fov?: number; dist?: number; minDist?: number; maxDist?: number; autoRotate?: number; shadows?: boolean } = {},
+  opts: {
+    fov?: number;
+    dist?: number;
+    minDist?: number;
+    maxDist?: number;
+    autoRotate?: number;
+    shadows?: boolean;
+    /** 场景模型用：环境反射 + 色调映射 + 更细的阴影 */
+    rich?: boolean;
+  } = {},
 ): Stage {
   const scene = new THREE.Scene();
   scene.background = null;
@@ -158,6 +168,27 @@ export function createStage(
   const fill = new THREE.DirectionalLight(0xd9e6e4, 0.5);
   fill.position.set(-6, 3, -5);
   scene.add(fill);
+
+  let envTex: THREE.Texture | null = null;
+  if (opts.rich) {
+    const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.42;
+    hemi.intensity = 0.95;
+    hemi.groundColor.set(0x7d6f58);
+    key.intensity = 2.5;
+    key.color.set(0xffeccc);
+    key.position.set(6, 9, 5);
+    key.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+    key.shadow.normalBias = 0.02;
+    key.shadow.bias = -0.0004;
+    fill.intensity = 0.35;
+  }
 
   const root = new THREE.Group();
   scene.add(root);
@@ -239,6 +270,7 @@ export function createStage(
           mat.dispose();
         }
       });
+      envTex?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },
