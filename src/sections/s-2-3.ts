@@ -2,7 +2,7 @@ import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, roundRectPath, type C2 } from '../core/canvasKit';
 import type { Section } from '../data/types';
-import { chips, note, readout, segmented } from '../ui/kit';
+import { chips, note, readout, segmented, taskList } from '../ui/kit';
 import { setFont } from './helpers';
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -67,7 +67,19 @@ export const ch2_3: Section = {
     '数字地图的「图层」可以叠加：道路、卫星影像、实时路况、地形晕渲能自由组合，这比纸图灵活，但也需要判断信息是否可靠。',
   ],
   hint: '让学生先说出「我要解决什么问题」，再选图；先选图、再看内容，是本节最重要的习惯。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      quiz: (_: boolean) => {},
+      route: (_: boolean) => {},
+      layer: (_: boolean) => {},
+    };
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '四道「选对地图」题全部答对', done: (f) => (done.quiz = f) },
+        { text: '在数字地图上选起点和终点，规划一条路线', done: (f) => (done.route = f) },
+        { text: '把道路、地形、监测三个图层都打开看一遍', done: (f) => (done.layer = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = el('div', { class: 'stage-caption', text: '先想清楚要解决什么问题，再选一幅合适的地图。' });
     stageHost.appendChild(cap);
@@ -469,7 +481,10 @@ export const ch2_3: Section = {
           const i = Math.floor((x - r.x) / (cardW + gap));
           if (i >= 0 && i < 3) {
             picked = i;
-            if (i === QUIZ[qIndex].answer) correctCount++;
+            if (i === QUIZ[qIndex].answer) {
+              correctCount++;
+              if (correctCount >= QUIZ.length) done.quiz(true);
+            }
             drawQuiz();
           }
         }
@@ -492,6 +507,7 @@ export const ch2_3: Section = {
     // 控制台
     const modeRow = el('div');
     deck.appendChild(modeRow);
+    const layerSeen = new Set<string>();
     const body = el('div', { class: 'ctl-group' });
     deck.appendChild(body);
 
@@ -519,6 +535,7 @@ export const ch2_3: Section = {
               startPoi = p.id;
               endPoi = null;
             } else if (p.id !== startPoi) endPoi = p.id;
+            if (startPoi && endPoi) done.route(true);
             drawDigital();
           },
         })),
@@ -533,6 +550,8 @@ export const ch2_3: Section = {
         label: '图层',
         onChange: (v) => {
           layer = v as typeof layer;
+          layerSeen.add(v);
+          if (layerSeen.size >= 3) done.layer(true);
           drawDigital();
         },
       });

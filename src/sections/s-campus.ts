@@ -2,7 +2,7 @@ import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, roundRectPath, type C2 } from '../core/canvasKit';
 import type { Section } from '../data/types';
-import { chips, note, readout, segmented } from '../ui/kit';
+import { chips, note, readout, segmented, taskList } from '../ui/kit';
 import { setFont } from './helpers';
 import { CAMPUS, drawCampus, mapRect, northArrow, type Rect } from './campusMap';
 
@@ -30,7 +30,20 @@ export const campus: Section = {
     '绿地率只是指标之一，还要考虑遮阴、排水、生物多样性和日常使用是否方便。',
   ],
   hint: '把「面积」落到比例尺上：图上 1 厘米代表实地 20 米，学生就能算出自己量的小块绿地有多大。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      green: (_: boolean) => {},
+      plant: (_: boolean) => {},
+      design: (_: boolean) => {},
+    };
+    const stepSeen = new Set<number>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '点选一块绿地，读出它的面积和全校绿地率', done: (f) => (done.green = f) },
+        { text: '乔木、灌木、草本各点记几株', done: (f) => (done.plant = f) },
+        { text: '三步都走一遍，并导出一张设计图', done: (f) => (done.design = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = el('div', { class: 'stage-caption', text: '第一步：点一点校园里的绿地，按比例尺估算面积。' });
     stageHost.appendChild(cap);
@@ -371,6 +384,8 @@ export const campus: Section = {
       value: '0',
       onChange: (v) => {
         step = Number(v);
+        stepSeen.add(step);
+        if (stepSeen.size >= 3) done.design(true);
         selected = [];
         patchMode = false;
         renderStep();

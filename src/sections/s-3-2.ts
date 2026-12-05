@@ -5,7 +5,7 @@ import { Builder, fbm, forest, house, mat, ribbon, ridged, rng, rock, waterMater
 import { createStage, matte, textSprite } from '../core/threeKit';
 import type { Section } from '../data/types';
 import { note, readout, segmented, slider } from '../ui/kit';
-import { caption, cleanup, pick, setFont, toast } from './helpers';
+import { caption, cleanup, hoverable, pick, ripple, setFont, toast } from './helpers';
 
 const LANDFORMS = [
   { key: '山地', h: '海拔较高（多在 500 米以上），峰峦起伏、坡度较陡，相对高度大。', ex: '喜马拉雅山脉、落基山脉' },
@@ -577,6 +577,7 @@ export const ch3_2: Section = {
         tintTerrain(b, on);
         b.label.material.opacity = on ? 1 : 0.4;
       });
+      ripple(stageHost, ev);
       if (key) {
         const b = built.find((x) => x.key === key)!;
         aim.set(b.group.position.x, 0.95, b.group.position.z);
@@ -591,6 +592,11 @@ export const ch3_2: Section = {
     };
     stage.canvas.addEventListener('pointerdown', onDown);
     stage.canvas.addEventListener('pointerup', onTap);
+    const offHover = hoverable(stage, pickables, (name) => {
+      if (!name) return;
+      const f = LANDFORMS.find((x) => x.key === name);
+      if (f) cap.set(`${f.key}：点一下看它的特征和例子`);
+    });
 
     // 世界地形图
     const mapHost = el('div', { class: 'substage', style: { display: 'none' } });
@@ -833,22 +839,77 @@ export const ch3_2: Section = {
       const depthM = Math.round(diver * 10000);
       const dx = X(diver);
       const dy = Y(depthM);
+      // 潜艇：艇身、指挥塔、螺旋桨、舷窗、探照灯光锥
       ctx.save();
       ctx.translate(dx, dy);
-      ctx.fillStyle = '#e0b14e';
-      roundRectPath(ctx, -16, -7, 32, 14, 7);
-      ctx.fill();
-      ctx.fillStyle = '#8a6424';
-      ctx.fillRect(-4, -12, 8, 6);
-      ctx.fillStyle = '#fffdf6';
+      ctx.scale(1.55, 1.55);
+      // 探照灯
+      const beam = ctx.createLinearGradient(14, 0, 78, 0);
+      beam.addColorStop(0, 'rgba(255,246,205,.5)');
+      beam.addColorStop(1, 'rgba(255,246,205,0)');
+      ctx.fillStyle = beam;
       ctx.beginPath();
-      ctx.arc(8, 0, 3, 0, Math.PI * 2);
+      ctx.moveTo(14, -3);
+      ctx.lineTo(78, -16);
+      ctx.lineTo(78, 16);
+      ctx.lineTo(14, 3);
+      ctx.closePath();
       ctx.fill();
+      // 螺旋桨
+      ctx.fillStyle = '#8a6424';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(-20, s * 4, 3.2, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 艇身
+      const hull = ctx.createLinearGradient(0, -8, 0, 8);
+      hull.addColorStop(0, '#f0c566');
+      hull.addColorStop(1, '#c89335');
+      ctx.fillStyle = hull;
+      roundRectPath(ctx, -17, -7.5, 34, 15, 7.5);
+      ctx.fill();
+      ctx.strokeStyle = '#8a6424';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      // 指挥塔
+      ctx.fillStyle = '#c89335';
+      roundRectPath(ctx, -5, -13, 11, 7, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#8a6424';
+      ctx.fillRect(-1, -17, 1.8, 4.5);
+      // 舷窗
+      for (const px of [-8, 0, 8]) {
+        ctx.fillStyle = '#fffdf6';
+        ctx.beginPath();
+        ctx.arc(px, 0, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#3f6f7a';
+        ctx.beginPath();
+        ctx.arc(px, 0, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 尾舵
+      ctx.fillStyle = '#8a6424';
+      ctx.fillRect(-19, -11, 2.4, 6);
+      ctx.fillRect(-19, 5, 2.4, 6);
       ctx.restore();
+      // 气泡：越深越少
+      const tt = performance.now() / 1000;
+      for (let i = 0; i < 6; i++) {
+        const ph = (tt * 0.6 + i * 0.37) % 1;
+        const bx = dx - 30 + Math.sin(tt * 2 + i) * 4;
+        const by = dy - 14 - ph * 34;
+        ctx.fillStyle = `rgba(255,255,255,${(0.75 * (1 - ph)).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, 1.4 + (i % 3) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
       setFont(ctx, 11, 700);
       ctx.fillStyle = '#24343c';
       ctx.textAlign = 'left';
-      ctx.fillText(`${depthM} 米`, Math.min(dx + 18, x0 + w - 70), Math.max(dy - 8, y0 + 16));
+      ctx.fillText(`${depthM} 米`, Math.min(dx + 34, x0 + w - 70), Math.max(dy - 14, y0 + 16));
 
       const here = [...zones].sort((a, b) => Math.abs(Math.abs(a.d) - depthM) - Math.abs(Math.abs(b.d) - depthM))[0];
       seaCap.textContent = `潜深 ${depthM} 米，最接近${here.name}。海沟比珠峰还深约 2 千米。`;
@@ -1003,6 +1064,17 @@ export const ch3_2: Section = {
       drawSea();
     }
 
+    // 海底剖面里的气泡与探照灯需要持续重绘才动得起来
+    let seaRaf = 0;
+    const seaLoop = () => {
+      if (mode !== 'sea') {
+        seaRaf = 0;
+        return;
+      }
+      drawSea();
+      seaRaf = requestAnimationFrame(seaLoop);
+    };
+
     segmented(modeRow, {
       options: [
         { v: 'land', label: '陆地地形' },
@@ -1019,7 +1091,10 @@ export const ch3_2: Section = {
         else if (v === 'map') {
           mountMap();
           drawMap();
-        } else mountSea();
+        } else {
+          mountSea();
+          if (!seaRaf) seaRaf = requestAnimationFrame(seaLoop);
+        }
       },
     });
 
@@ -1028,6 +1103,11 @@ export const ch3_2: Section = {
     return cleanup(
       () => stage.canvas.removeEventListener('pointerdown', onDown),
       () => stage.canvas.removeEventListener('pointerup', onTap),
+      offHover,
+      () => {
+        if (seaRaf) cancelAnimationFrame(seaRaf);
+        seaRaf = 0;
+      },
       () => stage.dispose(),
       () => mc.destroy(),
       () => sc.destroy(),

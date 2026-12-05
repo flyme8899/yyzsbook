@@ -2,7 +2,7 @@ import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, drawGraticule, drawLand, equirect, roundRectPath } from '../core/canvasKit';
 import type { Section } from '../data/types';
-import { note, readout, segmented, slider, chips } from '../ui/kit';
+import { note, readout, segmented, slider, chips, taskList } from '../ui/kit';
 import { caption, cleanup, setFont, toast } from './helpers';
 
 const DENSE = [
@@ -52,7 +52,20 @@ export const ch5_1: Section = {
     '我国 2022 年起人口出现负增长，老龄化程度加深，这是正在发生的人口变化。',
   ],
   hint: '讲人种时坚持「差异—适应—平等」三个词：差异来自环境适应，人与人在人格和权利上没有高低。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      dense: (_: boolean) => {},
+      growth: (_: boolean) => {},
+      race: (_: boolean) => {},
+    };
+    const modeSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '点一处人口稠密区和一处稀疏区，说出原因', done: (f) => (done.dense = f) },
+        { text: '把年份拖到 2024，看人口增长曲线变陡还是变缓', done: (f) => (done.growth = f) },
+        { text: '三种人种分布都看一遍', done: (f) => (done.race = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = caption(stageHost, '颜色越深人口越稠密。点一点区域，看看稠密或稀疏的原因。');
     let mode: 'density' | 'growth' | 'race' = 'density';
@@ -344,8 +357,17 @@ export const ch5_1: Section = {
           step: 1,
           value: year,
           format: (v) => `${v}`,
+          play: { speed: 30, loop: false },
+          ticks: [
+            { v: 1800, label: '1800' },
+            { v: 1900, label: '1900' },
+            { v: 1950, label: '1950' },
+            { v: 2000, label: '2000' },
+            { v: 2024, label: '2024' },
+          ],
           onInput: (v) => {
             year = v;
+            if (v >= 2020) done.growth(true);
             drawGrowth();
           },
         });
@@ -371,6 +393,8 @@ export const ch5_1: Section = {
       value: 'density',
       onChange: (v) => {
         mode = v as typeof mode;
+        modeSeen.add(v);
+        if (modeSeen.size >= 3) done.race(true);
         renderDeck();
         draw();
       },

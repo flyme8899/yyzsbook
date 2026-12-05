@@ -1792,3 +1792,211 @@ button {
     top: 40px;
   }
 }
+
+/* —— 交互增强：滑条播放 / 刻度、读数跳动、点击涟漪、探究任务 —— */
+.slider-play {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(47, 111, 106, 0.4);
+  background: rgba(255, 253, 246, 0.95);
+  color: var(--teal);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: 0.15s ease;
+}
+
+.slider-play:hover {
+  background: rgba(47, 111, 106, 0.1);
+}
+
+.slider-play.on {
+  background: var(--teal);
+  color: #fffdf6;
+}
+
+.slider-ticks {
+  position: relative;
+  height: 20px;
+  margin: -2px 11px 0;
+}
+
+.slider-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 10.5px;
+  color: #7a6e5c;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: 0.15s ease;
+}
+
+.slider-tick::before {
+  content: '';
+  display: block;
+  width: 1px;
+  height: 5px;
+  margin: 0 auto 1px;
+  background: rgba(120, 100, 70, 0.45);
+}
+
+.slider-tick:hover {
+  color: var(--teal);
+  background: rgba(47, 111, 106, 0.08);
+}
+
+.readout-val.bump {
+  animation: readout-bump 0.32s ease;
+}
+
+@keyframes readout-bump {
+  0% {
+    transform: scale(1);
+    background: rgba(217, 164, 65, 0.3);
+  }
+  45% {
+    transform: scale(1.08);
+    background: rgba(217, 164, 65, 0.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.tap-ripple {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  border: 2px solid rgba(47, 111, 106, 0.55);
+  pointer-events: none;
+  animation: tap-ripple 0.6s ease-out forwards;
+  z-index: 6;
+}
+
+@keyframes tap-ripple {
+  to {
+    transform: scale(4.2);
+    opacity: 0;
+  }
+}
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px 8px;
+  border-radius: 8px;
+  background: rgba(47, 111, 106, 0.06);
+  border: 1px dashed rgba(47, 111, 106, 0.3);
+}
+
+.task-list.all-done {
+  background: rgba(217, 164, 65, 0.12);
+  border-color: rgba(217, 164, 65, 0.6);
+}
+
+.task-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: #5b5040;
+}
+
+.task-title {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.task-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--teal);
+  font-weight: 700;
+}
+
+.task-list.all-done .task-count {
+  color: #a06a1c;
+}
+
+.task-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 253, 246, 0.8);
+  font-size: 12px;
+  color: #4c4335;
+  text-align: left;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+
+.task-item:hover {
+  background: #fffdf6;
+}
+
+.task-mark {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(47, 111, 106, 0.55);
+  background: #fffdf6;
+  color: #fffdf6;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+}
+
+.task-item.done {
+  color: #7a6e5c;
+  text-decoration: line-through;
+  text-decoration-color: rgba(122, 110, 92, 0.5);
+}
+
+.task-item.done .task-mark {
+  background: var(--teal);
+  border-color: var(--teal);
+}
+
+.stage-canvas {
+  cursor: grab;
+}
+
+.stage-canvas:active {
+  cursor: grabbing;
+}
+
+/* 左页的探究任务插槽 */
+.side-slot {
+  margin: 10px 0 2px;
+}
+
+.side-slot:empty {
+  display: none;
+}
+
+.side-slot .task-list {
+  background: rgba(47, 111, 106, 0.05);
+}
+
+.side-slot .task-item {
+  font-size: 12.5px;
+  min-height: 32px;
+}

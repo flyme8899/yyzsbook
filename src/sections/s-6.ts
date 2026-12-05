@@ -3,7 +3,7 @@ import { C } from '../core/palette';
 import { createCanvas, drawGraticule, drawLand, equirect, pointInRing, roundRectPath } from '../core/canvasKit';
 import { COUNTRIES } from '../data/world';
 import type { Section } from '../data/types';
-import { note, readout, segmented } from '../ui/kit';
+import { note, readout, segmented, taskList } from '../ui/kit';
 import { caption, cleanup, setFont, toast } from './helpers';
 
 const DEVELOPED = new Set([
@@ -60,7 +60,20 @@ export const ch6: Section = {
     '联合国 2015 年提出 17 个可持续发展目标（SDGs），涵盖消除贫困、优质教育、气候行动等，是当今国际合作的重要框架。',
   ],
   hint: '避免把国家简单贴标签：说「发展水平」，不说「好国家／坏国家」；用具体指标解释差异。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      country: (_: boolean) => {},
+      route: (_: boolean) => {},
+      coop: (_: boolean) => {},
+    };
+    const modeSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '在地图上点一个国家，判断它属于哪一类', done: (f) => (done.country = f) },
+        { text: '三条海运航线都看一遍，说出各自经过的港口', done: (f) => (done.route = f) },
+        { text: '把一个国际议题拖进「共同解决」', done: (f) => (done.coop = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = caption(stageHost, '点一个国家，看它的发展水平和位置。');
     let mode: 'country' | 'transport' | 'coop' = 'country';
@@ -151,7 +164,7 @@ export const ch6: Section = {
           else ctx.lineTo(p.x, p.y);
         });
         ctx.stroke();
-        // 船只
+        // 船只：船头朝航行方向，带集装箱、烟囱和尾迹
         const t = (animT * 0.06 + i * 0.3) % 1;
         const seg = Math.min(r.points.length - 2, Math.floor(t * (r.points.length - 1)));
         const p0 = equirect(r.points[seg][0], r.points[seg][1], m.w, m.h);
@@ -159,14 +172,51 @@ export const ch6: Section = {
         const ft = t * (r.points.length - 1) - seg;
         const x = p0.x + (p1.x - p0.x) * ft;
         const y = p0.y + (p1.y - p0.y) * ft;
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = active ? r.color : 'rgba(120,110,90,.5)';
+        const heading = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        ctx.globalAlpha = active ? 1 : 0.72;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(heading);
+        ctx.scale(1.9, 1.9);
+        // 尾迹
+        ctx.strokeStyle = 'rgba(255,255,255,.75)';
+        ctx.lineWidth = 1.1;
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(-9, s * 1.5);
+          ctx.lineTo(-19, s * 4.5);
+          ctx.stroke();
+        }
+        // 船体
+        ctx.fillStyle = active ? r.color : '#8c8272';
         ctx.beginPath();
-        ctx.moveTo(x, y - 5);
-        ctx.lineTo(x + 5, y + 3);
-        ctx.lineTo(x - 5, y + 3);
+        ctx.moveTo(10, 0);
+        ctx.lineTo(5, 4);
+        ctx.lineTo(-8, 4);
+        ctx.lineTo(-8, -4);
+        ctx.lineTo(5, -4);
         ctx.closePath();
         ctx.fill();
+        ctx.strokeStyle = 'rgba(40,45,50,.5)';
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+        // 集装箱
+        ctx.fillStyle = 'rgba(255,253,246,.92)';
+        ctx.fillRect(-3, -2.6, 5, 5.2);
+        ctx.fillStyle = '#d9a441';
+        ctx.fillRect(-2.4, -2.2, 2, 2.2);
+        ctx.fillStyle = '#c2714f';
+        ctx.fillRect(0.2, -2.2, 2, 2.2);
+        ctx.fillStyle = '#3f7f78';
+        ctx.fillRect(-2.4, 0.2, 2, 2);
+        ctx.fillStyle = '#7d8f9c';
+        ctx.fillRect(0.2, 0.2, 2, 2);
+        // 驾驶楼与烟囱
+        ctx.fillStyle = 'rgba(255,253,246,.95)';
+        ctx.fillRect(-7.4, -2.4, 2.6, 4.8);
+        ctx.fillStyle = '#4a4640';
+        ctx.fillRect(-7, -0.9, 1.4, 1.8);
+        ctx.restore();
       });
       ctx.globalAlpha = 1;
       // 港口
@@ -414,6 +464,8 @@ export const ch6: Section = {
       value: 'country',
       onChange: (v) => {
         mode = v as typeof mode;
+        modeSeen.add(v);
+        if (modeSeen.size >= 3) done.country(true);
         renderDeck();
         draw();
       },

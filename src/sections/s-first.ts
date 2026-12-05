@@ -4,14 +4,20 @@ import { C } from '../core/palette';
 import { createStage, globeMesh, latLonToVec3, matte, textSprite } from '../core/threeKit';
 import { globeTexture } from '../core/textures';
 import type { Section } from '../data/types';
-import { segmented, note } from '../ui/kit';
-import { arcCurve, caption, cleanup, lineOfCurve, pick, toast } from './helpers';
+import { segmented, note, taskList } from '../ui/kit';
+import { arcCurve, caption, cleanup, hoverable, lineOfCurve, pick, ripple, toast } from './helpers';
 
 const MODES = [
   { v: 'what', label: '学什么' },
   { v: 'why', label: '为什么学' },
   { v: 'how', label: '怎么学' },
 ];
+
+const STUDY_NOTE: Record<string, string> = {
+  观察: '留心身边的地理现象，提出问题。',
+  读图: '会读地图、会用图表，从图里找答案。',
+  联系生活: '把课本知识和日常生活连起来。',
+};
 
 const NOTES: Record<string, string> = {
   what: '拖动地球：地理既看自然，也看区域、家乡和经济文化。点一点标记，看看它们分别属于哪一类。',
@@ -41,8 +47,22 @@ export const firstClass: Section = {
     '今天的地理不只用纸图：卫星影像、定位导航、气象雷达都在提供新资料。把课本教的方法用在这些新资料上，就是很好的拓展练习。',
   ],
   hint: '先请学生说说「上学路上看到的一件事」，再回到三个板块，比直接讲定义更容易进入。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
     const narrow = window.matchMedia('(max-width: 900px)').matches;
+    /** 探究任务完成标记 */
+    const done = {
+      marks: (_: boolean) => {},
+      modes: (_: boolean) => {},
+      study: (_: boolean) => {},
+    };
+    const seen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '点 3 个地球标记，说说它们属于哪一类', done: (f) => (done.marks = f) },
+        { text: '三个板块都看一遍：学什么 / 为什么学 / 怎么学', done: (f) => (done.modes = f) },
+        { text: '把三件学习工具都点一遍', done: (f) => (done.study = f) },
+      ]);
+    }
     const zoomOut = narrow ? 1.45 : 1;
     const stage = createStage(stageHost, { fov: 36, dist: 6.6 * zoomOut, minDist: 4.4, maxDist: 14, autoRotate: 0.12 });
     stage.rig.pitch = 0.24;
@@ -129,6 +149,9 @@ export const firstClass: Section = {
     book.add(cover, pages);
     book.position.set(1.15, 1.5, 0.55);
     book.rotation.y = -0.35;
+    glass.userData.pick = '观察';
+    mapPlane.userData.pick = '读图';
+    book.userData.pick = '联系生活';
     study.add(glass, mapPlane, book);
     study.visible = false;
     stage.root.add(study);
@@ -143,8 +166,12 @@ export const firstClass: Section = {
     });
 
     let mode = 'what';
+    const modesSeen = new Set<string>();
+    const studySeen = new Set<string>();
     function applyMode(next: string) {
       mode = next;
+      modesSeen.add(next);
+      if (modesSeen.size >= 3) done.modes(true);
       markGroup.visible = next !== 'how';
       arcs.visible = next === 'why';
       study.visible = next === 'how';
@@ -170,15 +197,34 @@ export const firstClass: Section = {
     applyMode('what');
 
     const onTap = (ev: PointerEvent) => {
+      if (mode === 'how') {
+        // 三件学习工具：点中哪一件，就把它记进任务里
+        const hit = pick(stage, ev, study.children);
+        if (hit) {
+          ripple(stageHost, ev);
+          studySeen.add(hit);
+          cap.set(`${hit}：${STUDY_NOTE[hit] ?? ''}`);
+          if (studySeen.size >= 3) done.study(true);
+        }
+        return;
+      }
       const p = pick(stage, ev, pickables);
       if (!p) return;
       const m = marks.find((x) => x.label === p);
       if (m) {
+        ripple(stageHost, ev);
         toast(stageHost, `${m.label} · ${m.kind}｜${m.fact}`, 2600);
         hint.textContent = `${m.label}：${m.kind}`;
+        seen.add(p);
+        if (seen.size >= 3) done.marks(true);
       }
     };
     stage.canvas.addEventListener('pointerup', onTap);
+    const offHover = hoverable(stage, pickables, (name) => {
+      if (!name) return;
+      const m = marks.find((x) => x.label === name);
+      if (m) hint.textContent = `${m.label}：${m.kind} —— 点一下读一条`;
+    });
 
     stage.onFrame((_dt, t) => {
       if (mode === 'how') {
@@ -191,6 +237,7 @@ export const firstClass: Section = {
 
     return cleanup(
       () => stage.canvas.removeEventListener('pointerup', onTap),
+      offHover,
       () => stage.dispose(),
     );
   },
