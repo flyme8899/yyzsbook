@@ -39,7 +39,7 @@ export function shelfView(go: (hash: string) => void) {
     el(
       'p',
       { class: 'shelf-note' },
-      '卡片上的文字是课本的正式书名、科目、年级和册次，用来选书。卡片是文字排版，不是教材原封面，也不作为本产品的标志。产品名称是「课堂地理小册」和「课堂历史小册」。',
+      '封面图片是该册课本的正式封面，只用于在这里选择课本，不是本产品的标志。书名、科目、年级和册次仍写在卡片上。产品名称是「课堂地理小册」和「课堂历史小册」。教学演示 · 配套学习。',
     ),
   );
 
@@ -47,15 +47,16 @@ export function shelfView(go: (hash: string) => void) {
 }
 
 function bookCard(book: ShelfBook, go: (hash: string) => void) {
+  const base = import.meta.env.BASE_URL || './';
   const face = el(
     'span',
     { class: 'shelf-face' },
-    el('span', { class: 'series', text: book.series }),
-    el('span', { class: 'work', text: book.work }),
-    el('span', { class: 'volume', text: book.volume }),
-    el('span', { class: 'edition', text: book.edition }),
+    el('img', {
+      class: 'shelf-cover',
+      alt: `${book.work}${book.volume}封面`,
+      src: `${base}assets/textbook/covers/${book.cover}`,
+    }),
   );
-  face.style.setProperty('--tint', book.tint);
 
   return el(
     'button',

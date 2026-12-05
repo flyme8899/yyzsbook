@@ -1350,7 +1350,7 @@ button {
 
 .shelf-card {
   display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-columns: 148px minmax(0, 1fr);
   width: 100%;
   min-height: 210px;
   padding: 0;
@@ -1378,38 +1378,23 @@ button {
 }
 
 .shelf-face {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 210px;
-  padding: 16px 14px 14px 22px;
-  background:
-    linear-gradient(#fbf6ea, #efe2c8);
-  box-shadow: inset 14px 0 0 var(--tint, var(--teal));
+  display: block;
+  align-self: start;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  background: #efe4cf;
+  aspect-ratio: 1274 / 1800;
 }
 
-.shelf-face .series,
-.shelf-face .edition {
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: #7d6c54;
-}
-
-.shelf-face .work {
-  font-family: var(--serif);
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 1.25;
-  color: #26221b;
-}
-
-.shelf-face .volume {
-  font-family: var(--serif);
-  font-size: 14px;
-  letter-spacing: 0.12em;
-  color: #3c342b;
+.shelf-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+  object-position: center center;
+  background: #efe4cf;
 }
 
 .shelf-body {
@@ -1794,17 +1779,9 @@ button {
     margin-top: 20px;
   }
 
-  .shelf-card,
-  .shelf-face {
-    min-height: 188px;
-  }
-
   .shelf-card {
-    grid-template-columns: 132px minmax(0, 1fr);
-  }
-
-  .shelf-face .work {
-    font-size: 22px;
+    grid-template-columns: 118px minmax(0, 1fr);
+    min-height: 0;
   }
 
   .hist-lesson {
@@ -1814,20 +1791,7 @@ button {
 
 @media (max-width: 520px) {
   .shelf-card {
-    grid-template-columns: 1fr;
-  }
-
-  .shelf-face,
-  .shelf-card {
-    min-height: 0;
-  }
-
-  .shelf-face {
-    min-height: 148px;
-  }
-
-  .shelf-face .work {
-    font-size: 28px;
+    grid-template-columns: 108px minmax(0, 1fr);
   }
 }
 

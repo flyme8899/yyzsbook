@@ -12,6 +12,8 @@ export type ShelfBook = {
   volume: string;
   edition: string;
   product: string;
+  /** public/assets/textbook/covers/ 下的正式封面，只用于选书卡片 */
+  cover: string;
   href: string;
   tint: string;
   enter: string;
@@ -32,6 +34,7 @@ const geoBook: ShelfBook = {
   volume: '七年级上册',
   edition: '2024 秋修订',
   product: '课堂地理小册',
+  cover: 'geo-7a-2024-cover.jpg',
   href: '#/geo',
   tint: '#2f6f6a',
   enter: '进入课堂地理小册',
@@ -46,6 +49,7 @@ const histBook: ShelfBook = {
   volume: '七年级上册',
   edition: '2024 秋修订',
   product: '课堂历史小册',
+  cover: 'hist-7a-2024-cover.jpg',
   href: '#/hist',
   tint: '#a8674f',
   enter: '进入单元与课文',
