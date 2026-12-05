@@ -25,6 +25,10 @@ export type SliderOpts = {
   format?: (v: number) => string;
   onInput: (v: number) => void;
   compact?: boolean;
+  /** 刻度提示：在滑条下方标出几个关键值 */
+  ticks?: { v: number; label: string }[];
+  /** 提供「自动播放」按钮：按 speed（单位/秒）来回推进 */
+  play?: { speed: number; loop?: boolean };
 };
 
 export function slider(host: HTMLElement, o: SliderOpts) {
@@ -38,20 +42,84 @@ export function slider(host: HTMLElement, o: SliderOpts) {
     value: String(o.value),
     'aria-label': o.label,
   });
-  const wrap = el(
-    'div',
-    { class: `ctl-slider${o.compact ? ' compact' : ''}` },
-    el('div', { class: 'slider-head' }, el('span', { class: 'slider-name', text: o.label }), out),
-    input,
-  );
+  const head = el('div', { class: 'slider-head' }, el('span', { class: 'slider-name', text: o.label }), out);
+  const wrap = el('div', { class: `ctl-slider${o.compact ? ' compact' : ''}` }, head, input);
+  if (o.ticks?.length) {
+    const strip = el('div', { class: 'slider-ticks' });
+    for (const t of o.ticks) {
+      const b = el('button', {
+        class: 'slider-tick',
+        type: 'button',
+        text: t.label,
+        style: { left: `${((t.v - o.min) / (o.max - o.min)) * 100}%` },
+      }) as HTMLButtonElement;
+      b.addEventListener('click', () => api.set(t.v));
+      strip.appendChild(b);
+    }
+    wrap.appendChild(strip);
+  }
   host.appendChild(wrap);
+
   const emit = () => {
     const v = Number(input.value);
     out.textContent = o.format ? o.format(v) : String(v);
     o.onInput(v);
   };
   input.addEventListener('input', emit);
-  return {
+
+  let raf = 0;
+  let last = 0;
+  let dir = 1;
+  let playBtn: HTMLButtonElement | null = null;
+  const stop = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    if (playBtn) {
+      playBtn.classList.remove('on');
+      playBtn.textContent = '▶';
+    }
+  };
+  const tick = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    let v = Number(input.value) + dir * (o.play?.speed ?? 1) * dt;
+    if (o.play?.loop !== false) {
+      if (v > o.max) {
+        v = o.max;
+        dir = -1;
+      } else if (v < o.min) {
+        v = o.min;
+        dir = 1;
+      }
+    } else {
+      v = Math.min(o.max, Math.max(o.min, v));
+      if (v >= o.max) {
+        api.set(v);
+        stop();
+        return;
+      }
+    }
+    api.set(v);
+    raf = requestAnimationFrame(tick);
+  };
+
+  if (o.play) {
+    const btn = el('button', { class: 'slider-play', type: 'button', title: '自动演示', 'aria-label': '自动演示', text: '▶' }) as HTMLButtonElement;
+    playBtn = btn;
+    btn.addEventListener('click', () => {
+      if (raf) {
+        stop();
+        return;
+      }
+      btn.classList.add('on');
+      btn.textContent = '❚❚';
+      last = performance.now();
+      raf = requestAnimationFrame(tick);
+    });
+    head.insertBefore(btn, out);
+  }
+
+  const api = {
     el: wrap,
     input,
     get value() {
@@ -62,7 +130,10 @@ export function slider(host: HTMLElement, o: SliderOpts) {
       out.textContent = o.format ? o.format(v) : String(v);
       if (fire) o.onInput(v);
     },
+    stop,
+    dispose: stop,
   };
+  return api;
 }
 
 export type SegOption = { v: string; label: string };
@@ -141,13 +212,48 @@ export function readout(host: HTMLElement, items: { key: string; label: string; 
     row,
     set(key: string, text: string) {
       const n = map.get(key);
-      if (n) n.textContent = text;
+      if (!n || n.textContent === text) return;
+      n.textContent = text;
+      // 数值变了就闪一下，学生能看出「读数跟着操作走」
+      n.classList.remove('bump');
+      void n.offsetWidth;
+      n.classList.add('bump');
     },
     setTone(key: string, cls: string) {
       const n = map.get(key);
       if (n) n.className = `readout-val ${cls}`;
     },
   };
+}
+
+/** 探究任务清单：把一节拆成几个可勾的小目标，做完有反馈 */
+export type Task = { text: string; done: (flag: (ok: boolean) => void) => void };
+
+export function taskList(host: HTMLElement, title: string, tasks: Task[]) {
+  const box = el('div', { class: 'task-list' });
+  const count = el('span', { class: 'task-count', text: `0 / ${tasks.length}` });
+  box.appendChild(el('div', { class: 'task-head' }, el('span', { class: 'task-title', text: title }), count));
+  const state: boolean[] = tasks.map(() => false);
+  const sync = () => {
+    const n = state.filter(Boolean).length;
+    count.textContent = `${n} / ${tasks.length}`;
+    box.classList.toggle('all-done', n === tasks.length);
+  };
+  tasks.forEach((t, i) => {
+    const mark = el('span', { class: 'task-mark', text: '' });
+    const item = el('button', { class: 'task-item', type: 'button' }, mark, el('span', { text: t.text })) as HTMLButtonElement;
+    const flag = (v: boolean) => {
+      state[i] = v;
+      item.classList.toggle('done', v);
+      mark.textContent = v ? '✓' : '';
+      sync();
+    };
+    item.addEventListener('click', () => flag(!state[i]));
+    t.done(flag);
+    box.appendChild(item);
+  });
+  host.appendChild(box);
+  return { el: box, sync };
 }
 
 export function legend(host: HTMLElement, items: { color: string; label: string; line?: boolean }[]) {

@@ -2,7 +2,7 @@ import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, drawGraticule, drawLand, equirect, roundRectPath } from '../core/canvasKit';
 import type { Section } from '../data/types';
-import { note, readout, segmented, slider } from '../ui/kit';
+import { note, readout, segmented, slider, taskList } from '../ui/kit';
 import { caption, cleanup, setFont, toast } from './helpers';
 
 type Crop = {
@@ -115,7 +115,20 @@ export const food: Section = {
     '今天我国的番茄产量居世界前列，但它的祖先来自南美洲安第斯山，是传播改变农业的典型例子。',
   ],
   hint: '先让学生看一顿午饭的照片，找一找「哪些食材是外来的」，再回到地图上找原产地。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      origin: (_: boolean) => {},
+      route: (_: boolean) => {},
+      table: (_: boolean) => {},
+    };
+    const modeSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '点三种作物，说出它们的原产地', done: (f) => (done.origin = f) },
+        { text: '把时间从 1500 年拖到 1900 年，看传播路径怎样延伸', done: (f) => (done.route = f) },
+        { text: '在餐桌上选三样食材，说说它们从哪来', done: (f) => (done.table = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = caption(stageHost, '点一种作物：看它从哪里来，沿着什么路线传到中国。');
     let mode: 'origin' | 'route' | 'plate' = 'origin';
@@ -401,8 +414,17 @@ export const food: Section = {
             step: 5,
             value: year,
             format: (v) => `${v} 年`,
+            play: { speed: 55, loop: false },
+            ticks: [
+              { v: 1500, label: '1500' },
+              { v: 1600, label: '1600' },
+              { v: 1700, label: '1700' },
+              { v: 1800, label: '1800' },
+              { v: 1900, label: '1900' },
+            ],
             onInput: (v) => {
               year = v;
+              if (v >= 1880) done.route(true);
               drawRoute();
             },
           });
@@ -425,6 +447,8 @@ export const food: Section = {
       value: 'origin',
       onChange: (v) => {
         mode = v as typeof mode;
+        modeSeen.add(v);
+        if (modeSeen.size >= 3) done.origin(true);
         renderDeck();
         draw();
       },

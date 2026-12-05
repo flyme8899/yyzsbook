@@ -31,6 +31,10 @@ export function sectionView(sec: Section, chapter: Chapter) {
   }
   left.appendChild(ol);
 
+  /** 探究任务插槽：放在左页讲解之后，不占用右侧 3D 舞台 */
+  const side = el('div', { class: 'side-slot' });
+  left.appendChild(side);
+
   if (sec.figure) left.appendChild(figureEl(sec.figure));
 
   if (sec.extend.length) {
@@ -66,7 +70,7 @@ export function sectionView(sec: Section, chapter: Chapter) {
   root.append(left, right);
   let cleanup: void | (() => void);
   try {
-    cleanup = sec.build(stage, deck);
+    cleanup = sec.build(stage, deck, side);
   } catch (err) {
     console.warn('本节交互初始化失败', err);
     deck.innerHTML = '';

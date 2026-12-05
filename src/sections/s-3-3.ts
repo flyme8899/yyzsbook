@@ -3,7 +3,7 @@ import { C } from '../core/palette';
 import { createCanvas, drawGraticule, drawLand, equirect, roundRectPath } from '../core/canvasKit';
 import { LAND } from '../data/world';
 import type { Section } from '../data/types';
-import { note, readout, segmented, slider, button } from '../ui/kit';
+import { note, readout, segmented, slider, button, taskList } from '../ui/kit';
 import { caption, cleanup, setFont } from './helpers';
 
 type Poly = [number, number][];
@@ -114,7 +114,20 @@ export const ch3_3: Section = {
     '2022 年汤加海底火山喷发、2023 年土耳其地震都发生在板块交界附近，可作为课堂上的新例子。',
   ],
   hint: '用两张纸板对推、对拉，学生马上能看懂「碰撞成山、张裂成谷」，再回到地图上找实例。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      drift: (_: boolean) => {},
+      plate: (_: boolean) => {},
+      quake: (_: boolean) => {},
+    };
+    const modeSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '把时间从 2.5 亿年前拖到今天，看大陆怎样漂移', done: (f) => (done.drift = f) },
+        { text: '看一次板块碰撞和一次张裂，说出各自的地形', done: (f) => (done.plate = f) },
+        { text: '打开火山地震分布，看它们是否沿着板块边界', done: (f) => (done.quake = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = caption(stageHost, '拖动时间滑条，看联合古陆一点点漂成今天的海陆轮廓。');
     let mode: 'drift' | 'plate' | 'quake' = 'drift';
@@ -429,9 +442,16 @@ export const ch3_3: Section = {
           max: 100,
           step: 1,
           value: t * 100,
+          play: { speed: 9, loop: false },
+          ticks: [
+            { v: 0, label: '2.5 亿年前' },
+            { v: 50, label: '1.25 亿年前' },
+            { v: 100, label: '今天' },
+          ],
           format: (v) => (v < 3 ? '2.5 亿年前' : v > 97 ? '今天' : `${(2.5 * (1 - v / 100)).toFixed(1)} 亿年前`),
           onInput: (v) => {
             t = v / 100;
+            if (v >= 95) done.drift(true);
             drawDrift();
           },
         });
@@ -445,6 +465,8 @@ export const ch3_3: Section = {
           ],
           value: plateMode,
           onChange: (v) => {
+        modeSeen.add(v);
+        if (modeSeen.size >= 3) done.plate(true);
             plateMode = v as typeof plateMode;
             drawPlate();
           },

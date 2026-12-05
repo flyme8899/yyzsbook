@@ -3,7 +3,7 @@ import { C } from '../core/palette';
 import { createCanvas, drawGraticule, drawLand, equirect, pointInRing, roundRectPath } from '../core/canvasKit';
 import { COUNTRIES } from '../data/world';
 import type { Section } from '../data/types';
-import { note, readout, segmented } from '../ui/kit';
+import { note, readout, segmented, taskList } from '../ui/kit';
 import { caption, cleanup, setFont, toast } from './helpers';
 
 const SYMBOLS: { name: string; draw: (ctx: CanvasRenderingContext2D, x: number, y: number, s: number) => void; d: string }[] = [
@@ -245,7 +245,20 @@ export const appendix: Section = {
   figure: { slot: 'appendix/world-relief', page: 122, caption: '世界地形图（附录）' },
   extend: ['不同地图对同一地区的名称和范围可能有不同处理，课堂使用时应以我国官方地图为准。'],
   hint: '把附录当作工具页：讲到哪一节，就回来查一次图例或地形，不必单独讲。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      symbol: (_: boolean) => {},
+      search: (_: boolean) => {},
+      relief: (_: boolean) => {},
+    };
+    const modeSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '点三个图例符号，说出它们的含义', done: (f) => (done.symbol = f) },
+        { text: '检索一个国家或地区，并在地图上找到它', done: (f) => (done.search = f) },
+        { text: '在世界地形示意上点一处地形', done: (f) => (done.relief = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = caption(stageHost, '点一个图例，看看它在地图里表示什么。');
     let mode: 'legend' | 'country' | 'relief' = 'legend';
@@ -481,6 +494,8 @@ export const appendix: Section = {
       value: 'legend',
       onChange: (v) => {
         mode = v as typeof mode;
+        modeSeen.add(v);
+        if (modeSeen.size >= 3) done.relief(true);
         renderDeck();
         draw();
       },

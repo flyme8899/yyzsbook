@@ -57,6 +57,93 @@ export function pick(stage: Stage, ev: PointerEvent, objects: THREE.Object3D[]) 
   return null;
 }
 
+/** 悬停高亮：鼠标移到可点对象上时指针变手型，并给对象加一圈暖色轮廓光 */
+export function hoverable(stage: Stage, objects: THREE.Object3D[], onHover?: (name: string | null) => void) {
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  let current: THREE.Object3D | null = null;
+  let raf = 0;
+  let lastEv: PointerEvent | null = null;
+
+  const rootOf = (o: THREE.Object3D | null) => {
+    while (o && !(o.userData && o.userData.pick)) o = o.parent;
+    return o;
+  };
+
+  const apply = (next: THREE.Object3D | null) => {
+    if (next === current) return;
+    if (current) {
+      current.traverse((m) => {
+        const mat = (m as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (mat && mat.userData.hoverSaved !== undefined) {
+          mat.emissive.setHex(mat.userData.hoverSaved as number);
+          mat.emissiveIntensity = mat.userData.hoverInt ?? 1;
+        }
+      });
+    }
+    current = next;
+    stage.canvas.style.cursor = next ? 'pointer' : 'grab';
+    if (next) {
+      next.traverse((m) => {
+        const mesh = m as THREE.Mesh;
+        const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+        if (!mat || !mat.emissive) return;
+        if (!mesh.userData.hoverOwn) {
+          mesh.material = mat.clone();
+          mesh.userData.hoverOwn = true;
+        }
+        const own = mesh.material as THREE.MeshStandardMaterial;
+        own.userData.hoverSaved = own.emissive.getHex();
+        own.userData.hoverInt = own.emissiveIntensity;
+        own.emissive.setHex(0xffe2a8);
+        own.emissiveIntensity = Math.max(own.emissiveIntensity, 0.32);
+      });
+    }
+    onHover?.(next ? (next.userData.pick as string) : null);
+  };
+
+  const scan = () => {
+    raf = 0;
+    const ev = lastEv;
+    if (!ev) return;
+    const r = stage.canvas.getBoundingClientRect();
+    ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, stage.camera);
+    const hit = ray.intersectObjects(objects, true)[0];
+    apply(rootOf(hit?.object ?? null));
+  };
+
+  const move = (ev: PointerEvent) => {
+    lastEv = ev;
+    if (!raf) raf = requestAnimationFrame(scan);
+  };
+  const leave = () => {
+    lastEv = null;
+    apply(null);
+  };
+  stage.canvas.style.cursor = 'grab';
+  stage.canvas.addEventListener('pointermove', move);
+  stage.canvas.addEventListener('pointerleave', leave);
+  return () => {
+    if (raf) cancelAnimationFrame(raf);
+    stage.canvas.removeEventListener('pointermove', move);
+    stage.canvas.removeEventListener('pointerleave', leave);
+    apply(null);
+    stage.canvas.style.cursor = '';
+  };
+}
+
+/** 点击处泛起一圈涟漪，让「点到了」看得见 */
+export function ripple(stage: HTMLElement, ev: PointerEvent, color = 'rgba(47,111,106,.55)') {
+  const r = stage.getBoundingClientRect();
+  const n = el('span', {
+    class: 'tap-ripple',
+    style: { left: `${ev.clientX - r.left}px`, top: `${ev.clientY - r.top}px`, borderColor: color },
+  });
+  stage.appendChild(n);
+  window.setTimeout(() => n.remove(), 620);
+}
+
 /** 低多边形「小旗」标记 */
 export function flag(color = C.clay, h = 0.3) {
   const g = new THREE.Group();

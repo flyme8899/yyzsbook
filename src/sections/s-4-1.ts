@@ -19,6 +19,7 @@ import {
   snowOnRoof,
   tree,
   waterMaterial,
+  windTurbine,
   type TreeKind,
 } from '../core/models';
 import { createStage, matte } from '../core/threeKit';
@@ -259,6 +260,20 @@ export const ch4_1: Section = {
       stage.root.add(rk);
     }
 
+    // 风力发电机：风越大转得越快，直观表达「风力」这一要素
+    const turbines: THREE.Object3D[] = [];
+    for (const [x, z, h] of [
+      [-7.4, -3.9, 2.2],
+      [-6.3, -4.2, 2.5],
+      [-5.2, -3.8, 2.0],
+    ]) {
+      const tw = windTurbine(h);
+      tw.position.set(x, townH(x, z) - 0.02, z);
+      tw.rotation.y = 0.5;
+      stage.root.add(tw);
+      turbines.push(tw.userData.rotor as THREE.Object3D);
+    }
+
     const trees: THREE.Object3D[] = [];
     const treeSpots: [number, number, TreeKind, number][] = [
       [-6.2, -2.6, 'conifer', 1.25],
@@ -453,6 +468,10 @@ export const ch4_1: Section = {
         tree.rotation.x = Math.cos(t * 0.8 + i * 0.6) * amp * 0.6;
       });
       cloth.rotation.x = -0.15 - wind * 0.05 + Math.sin(t * (2 + wind)) * wind * 0.03;
+      // 风机转速随风力变化；无风时几乎停转
+      turbines.forEach((rotor, i) => {
+        rotor.rotation.z -= dt * (0.25 + wind * 1.5) * (1 + i * 0.08);
+      });
       cloth.lookAt(cloth.position.x + wx, cloth.position.y, cloth.position.z + wz);
       clouds.forEach((g) => {
         g.position.x += wx * dt * 0.22;

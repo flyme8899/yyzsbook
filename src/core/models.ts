@@ -794,3 +794,314 @@ export function rock(size = 0.2, seed = 0, color = 0x948a7c) {
   m.receiveShadow = true;
   return m;
 }
+
+/* ---------- 天体与航天器 ---------- */
+/** 程序化行星贴图：岩质行星带陨坑、气态行星带条纹 */
+export function planetTexture(kind: 'rock' | 'gas' | 'ice' | 'desert' | 'lava', base: number, seed = 1) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  const col = new THREE.Color(base);
+  g.fillStyle = `#${col.getHexString()}`;
+  g.fillRect(0, 0, 512, 256);
+  const r = rng(seed * 17 + 5);
+  if (kind === 'gas' || kind === 'ice') {
+    // 纬向条纹：风带
+    const bands = kind === 'gas' ? 16 : 8;
+    for (let i = 0; i < bands; i++) {
+      const y = (i / bands) * 256;
+      const h = 256 / bands + 4;
+      const k = (r() - 0.5) * (kind === 'gas' ? 0.34 : 0.14);
+      g.fillStyle = shade(col, k);
+      g.globalAlpha = kind === 'gas' ? 0.85 : 0.5;
+      g.fillRect(0, y, 512, h);
+      // 条纹边缘做出波动
+      g.globalAlpha = 0.35;
+      for (let x = 0; x < 512; x += 8) {
+        const w = Math.sin(x / 40 + i) * 3 + (r() - 0.5) * 3;
+        g.fillRect(x, y + w, 8, 3);
+      }
+    }
+    g.globalAlpha = 1;
+    if (kind === 'gas') {
+      // 大红斑式风暴
+      g.fillStyle = shade(col, -0.22);
+      g.beginPath();
+      g.ellipse(330, 168, 34, 15, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = shade(col, 0.12);
+      g.beginPath();
+      g.ellipse(330, 168, 20, 8, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+  } else {
+    // 斑驳地表
+    for (let i = 0; i < 160; i++) {
+      const x = r() * 512;
+      const y = r() * 256;
+      const rad = 6 + r() * 34;
+      g.fillStyle = shade(col, (r() - 0.5) * 0.3);
+      g.globalAlpha = 0.28;
+      g.beginPath();
+      g.ellipse(x, y, rad, rad * (0.4 + r() * 0.5), r() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    // 陨坑：暗环 + 亮边
+    const n = kind === 'rock' ? 46 : kind === 'lava' ? 10 : 22;
+    for (let i = 0; i < n; i++) {
+      const x = r() * 512;
+      const y = 26 + r() * 204;
+      const rad = 3 + r() * 12;
+      g.fillStyle = shade(col, -0.2);
+      g.globalAlpha = 0.55;
+      g.beginPath();
+      g.ellipse(x, y, rad, rad * 0.7, 0, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = shade(col, 0.22);
+      g.lineWidth = 1.2;
+      g.globalAlpha = 0.6;
+      g.beginPath();
+      g.ellipse(x, y - rad * 0.12, rad, rad * 0.66, 0, Math.PI, Math.PI * 2);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (kind === 'desert' || kind === 'lava') {
+      // 极冠
+      g.fillStyle = kind === 'lava' ? 'rgba(255,240,225,.75)' : 'rgba(250,250,246,.85)';
+      g.fillRect(0, 0, 512, 16);
+      g.fillRect(0, 240, 512, 16);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function shade(col: THREE.Color, k: number) {
+  const c = col.clone();
+  if (k >= 0) c.lerp(new THREE.Color(0xffffff), k);
+  else c.lerp(new THREE.Color(0x2a241c), -k);
+  return `#${c.getHexString()}`;
+}
+
+/** 月面：环形山贴图 */
+export function moonTexture(seed = 3) {
+  return planetTexture('rock', 0xd6d2c8, seed);
+}
+
+/** 行星环（带缝隙的同心环） */
+export function ringGeometry(inner: number, outer: number, tilt = 0.42) {
+  const seg = 64;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const bands = 5;
+  const c = new THREE.Color();
+  for (let b = 0; b < bands; b++) {
+    const r0 = inner + ((outer - inner) * b) / bands;
+    const r1 = inner + ((outer - inner) * (b + 0.86)) / bands;
+    c.setHex(0xe9dcb9).lerp(new THREE.Color(0xbfae8a), (b % 2) * 0.5);
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * Math.PI * 2;
+      const a1 = ((i + 1) / seg) * Math.PI * 2;
+      const p = [
+        [r0, a0],
+        [r1, a0],
+        [r1, a1],
+        [r0, a0],
+        [r1, a1],
+        [r0, a1],
+      ];
+      for (const [r, a] of p) {
+        pos.push(Math.cos(a) * r, Math.sin(a) * r * Math.cos(tilt), Math.sin(a) * r * Math.sin(tilt));
+        col.push(c.r, c.g, c.b);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** 人造卫星：舱体 + 太阳能帆板 + 天线 */
+export function satellite(o: { scale?: number; panel?: number } = {}) {
+  const b = new Builder();
+  const body = mat(0xd9d3c6, { rough: 0.45, metal: 0.5 });
+  const gold = mat(0xd9a441, { rough: 0.4, metal: 0.6 });
+  const panel = mat(o.panel ?? 0x3f6f9a, { rough: 0.25, metal: 0.55, flat: false });
+  const dark = mat(0x4a4640, { rough: 0.6, metal: 0.4 });
+  b.add(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 8), body, [0, 0, 0], [0, 0, Math.PI / 2]);
+  b.add(new THREE.CylinderGeometry(0.115, 0.115, 0.06, 8), gold, [0.08, 0, 0], [0, 0, Math.PI / 2]);
+  b.add(new THREE.CylinderGeometry(0.05, 0.075, 0.08, 8), dark, [-0.15, 0, 0], [0, 0, Math.PI / 2]);
+  for (const s of [-1, 1]) {
+    b.add(new THREE.BoxGeometry(0.02, 0.34, 0.14), panel, [0, s * 0.31, 0]);
+    b.add(new THREE.BoxGeometry(0.025, 0.02, 0.16), dark, [0, s * 0.14, 0]);
+    // 帆板分格
+    for (let i = 0; i < 3; i++) b.add(new THREE.BoxGeometry(0.022, 0.006, 0.145), dark, [0, s * (0.2 + i * 0.11), 0]);
+  }
+  b.add(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 5), dark, [0.12, 0.06, 0.06], [0.5, 0, -0.5]);
+  b.add(new THREE.SphereGeometry(0.03, 8, 6), gold, [0.18, 0.11, 0.1]);
+  const g = b.build({ rough: 0.5 });
+  g.scale.setScalar(o.scale ?? 1);
+  return g;
+}
+
+/** 运载火箭：级间 + 整流罩 + 尾翼 */
+export function rocket(o: { scale?: number; color?: number } = {}) {
+  const b = new Builder();
+  const white = mat(0xf4f1e8, { rough: 0.55 });
+  const accent = mat(o.color ?? 0xc2714f, { rough: 0.55 });
+  const dark = mat(0x4a4640, { rough: 0.6, metal: 0.3 });
+  b.add(new THREE.CylinderGeometry(0.085, 0.085, 0.5, 10), white, [0, 0.3, 0]);
+  b.add(new THREE.CylinderGeometry(0.088, 0.088, 0.05, 10), accent, [0, 0.33, 0]);
+  b.add(new THREE.CylinderGeometry(0.095, 0.085, 0.05, 10), dark, [0, 0.06, 0]);
+  b.add(new THREE.CylinderGeometry(0.055, 0.085, 0.1, 10), white, [0, 0.6, 0]);
+  b.add(new THREE.ConeGeometry(0.055, 0.16, 10), accent, [0, 0.73, 0]);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    b.add(new THREE.BoxGeometry(0.012, 0.14, 0.09), accent, [Math.cos(a) * 0.11, 0.09, Math.sin(a) * 0.11], [0, -a, 0]);
+    b.add(new THREE.CylinderGeometry(0.02, 0.03, 0.05, 6), dark, [Math.cos(a + 0.78) * 0.05, 0.01, Math.sin(a + 0.78) * 0.05]);
+  }
+  const g = b.build({ rough: 0.55 });
+  g.scale.setScalar(o.scale ?? 1);
+  return g;
+}
+
+/** 空间站：核心舱 + 两个实验舱 + 桁架帆板 */
+export function spaceStation(scale = 1) {
+  const b = new Builder();
+  const hull = mat(0xe8e3d6, { rough: 0.5, metal: 0.35 });
+  const gold = mat(0xd9a441, { rough: 0.4, metal: 0.6 });
+  const panel = mat(0x3f6f9a, { rough: 0.25, metal: 0.55, flat: false });
+  const dark = mat(0x55504a, { rough: 0.6, metal: 0.4 });
+  b.add(new THREE.CylinderGeometry(0.09, 0.09, 0.5, 10), hull, [0, 0, 0], [0, 0, Math.PI / 2]);
+  b.add(new THREE.CylinderGeometry(0.095, 0.095, 0.07, 10), gold, [0.12, 0, 0], [0, 0, Math.PI / 2]);
+  b.add(new THREE.SphereGeometry(0.09, 10, 8), hull, [0.25, 0, 0]);
+  b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 10), hull, [0, 0, 0.22], [Math.PI / 2, 0, 0]);
+  b.add(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 10), hull, [0, 0, -0.22], [Math.PI / 2, 0, 0]);
+  b.add(new THREE.SphereGeometry(0.07, 10, 8), gold, [0, 0, 0.4]);
+  b.add(new THREE.SphereGeometry(0.07, 10, 8), gold, [0, 0, -0.4]);
+  // 桁架与帆板
+  b.add(new THREE.BoxGeometry(0.03, 0.03, 1.3), dark, [0, 0.02, 0]);
+  for (const s of [-1, 1]) {
+    b.add(new THREE.BoxGeometry(0.16, 0.012, 0.34), panel, [0, 0.02, s * 0.52]);
+    b.add(new THREE.BoxGeometry(0.16, 0.012, 0.34), panel, [0, 0.02, s * 0.2]);
+    for (let i = 0; i < 3; i++) b.add(new THREE.BoxGeometry(0.165, 0.014, 0.008), dark, [0, 0.02, s * (0.36 + i * 0.11)]);
+  }
+  const g = b.build({ rough: 0.5 });
+  g.scale.setScalar(scale);
+  return g;
+}
+
+/** 嫦娥式着陆器 + 月球车 */
+export function lander(scale = 1) {
+  const b = new Builder();
+  const gold = mat(0xd9a441, { rough: 0.4, metal: 0.6 });
+  const dark = mat(0x55504a, { rough: 0.6, metal: 0.4 });
+  const panel = mat(0x3f6f9a, { rough: 0.25, metal: 0.55, flat: false });
+  b.add(new THREE.BoxGeometry(0.2, 0.14, 0.2), gold, [0, 0.14, 0]);
+  b.add(new THREE.BoxGeometry(0.46, 0.012, 0.12), panel, [0, 0.22, 0]);
+  for (const [x, z] of [
+    [0.13, 0.13],
+    [-0.13, 0.13],
+    [0.13, -0.13],
+    [-0.13, -0.13],
+  ]) {
+    b.add(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 5), dark, [x * 1.25, 0.08, z * 1.25], [z * 1.4, 0, -x * 1.4]);
+    b.add(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 8), dark, [x * 1.6, 0.006, z * 1.6]);
+  }
+  // 月球车
+  b.add(new THREE.BoxGeometry(0.1, 0.04, 0.07), gold, [0.32, 0.05, 0.16]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(new THREE.CylinderGeometry(0.022, 0.022, 0.014, 8), dark, [0.32 + sx * 0.04, 0.022, 0.16 + sz * 0.045], [Math.PI / 2, 0, 0]);
+  b.add(new THREE.BoxGeometry(0.07, 0.01, 0.05), panel, [0.32, 0.085, 0.16], [0.4, 0, 0]);
+  const g = b.build({ rough: 0.5 });
+  g.scale.setScalar(scale);
+  return g;
+}
+
+/** 潜艇（海底地形剖面里可拖动） */
+export function submarine(scale = 1) {
+  const b = new Builder();
+  const hull = mat(0x2f4f5a, { rough: 0.45, metal: 0.3 });
+  const accent = mat(0xd9a441, { rough: 0.5 });
+  const glass = mat(0x9fd0d6, { rough: 0.15, metal: 0.2, flat: false });
+  b.add(new THREE.CapsuleGeometry(0.12, 0.5, 6, 12), hull, [0, 0, 0], [0, 0, Math.PI / 2]);
+  b.add(new THREE.BoxGeometry(0.16, 0.1, 0.09), hull, [0.04, 0.15, 0]);
+  b.add(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6), accent, [0.06, 0.25, 0]);
+  b.add(new THREE.BoxGeometry(0.1, 0.12, 0.012), accent, [-0.36, 0.02, 0]);
+  b.add(new THREE.BoxGeometry(0.1, 0.012, 0.2), accent, [-0.36, 0, 0]);
+  for (const x of [-0.2, 0, 0.2]) b.add(new THREE.SphereGeometry(0.035, 8, 6), glass, [x, 0.03, 0.115]);
+  b.add(new THREE.TorusGeometry(0.2, 0.012, 6, 18), accent, [0.28, 0, 0], [0, Math.PI / 2, 0]);
+  const g = b.build({ rough: 0.45 });
+  g.scale.setScalar(scale);
+  return g;
+}
+
+/** 货轮：船体 + 集装箱 + 烟囱 */
+export function cargoShip(scale = 1, hullColor = 0x2f5d6b) {
+  const b = new Builder();
+  const hull = mat(hullColor, { rough: 0.6 });
+  const deck = mat(0xcdbfa6, { rough: 0.85 });
+  const white = mat(0xf4f1e8, { rough: 0.6 });
+  const boxCols = [0xc2714f, 0x3f7f78, 0xd9a441, 0x7d8f9c];
+  // 船体：挤出带尖头的轮廓
+  const s = new THREE.Shape();
+  s.moveTo(-0.5, -0.11);
+  s.lineTo(0.36, -0.11);
+  s.lineTo(0.52, 0);
+  s.lineTo(0.36, 0.11);
+  s.lineTo(-0.5, 0.11);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.13, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, -0.13, 0);
+  b.add(geo, hull, [0, 0.06, 0]);
+  b.add(new THREE.BoxGeometry(0.94, 0.012, 0.2), deck, [-0.03, 0.066, 0]);
+  b.add(new THREE.BoxGeometry(0.14, 0.16, 0.16), white, [-0.38, 0.15, 0]);
+  b.add(new THREE.BoxGeometry(0.05, 0.07, 0.05), mat(0xc2714f, { rough: 0.6 }), [-0.42, 0.26, 0]);
+  let k = 0;
+  for (let x = -0.22; x <= 0.26; x += 0.13) {
+    for (let z = -0.06; z <= 0.061; z += 0.06) {
+      for (let y = 0; y < 2; y++) {
+        b.add(new THREE.BoxGeometry(0.11, 0.05, 0.05), mat(boxCols[k++ % boxCols.length], { rough: 0.7 }), [x, 0.097 + y * 0.052, z]);
+      }
+    }
+  }
+  const g = b.build({ rough: 0.6 });
+  g.scale.setScalar(scale);
+  return g;
+}
+
+/** 风力发电机：塔筒 + 机舱 + 三片桨叶（返回 rotor 便于旋转） */
+export function windTurbine(h = 1.2) {
+  const b = new Builder();
+  const white = mat(0xf4f1e8, { rough: 0.5 });
+  b.add(new THREE.CylinderGeometry(0.022, 0.04, h, 8), white, [0, h / 2, 0]);
+  b.add(new THREE.BoxGeometry(0.14, 0.05, 0.06), white, [0.01, h + 0.01, 0]);
+  const tower = b.build();
+  const r = new Builder();
+  const blade = h * 0.42;
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    r.add(new THREE.BoxGeometry(blade, h * 0.035, 0.01), white, [Math.cos(a) * blade * 0.5, Math.sin(a) * blade * 0.5, 0], [0, 0, a]);
+  }
+  r.add(new THREE.ConeGeometry(h * 0.03, h * 0.06, 8), white, [0, 0, 0.02], [Math.PI / 2, 0, 0]);
+  const rotor = r.build();
+  rotor.position.set(0.085, h + 0.01, 0);
+  tower.add(rotor);
+  tower.userData.rotor = rotor;
+  return tower;
+}
+
+/** 人物剪影（人口、聚落一节用） */
+export function figure(color = 0x2f6f6a, h = 0.3) {
+  const b = new Builder();
+  const m = mat(color, { rough: 0.8 });
+  b.add(new THREE.CylinderGeometry(0.035, 0.05, h * 0.5, 6), m, [0, h * 0.25, 0]);
+  b.add(new THREE.SphereGeometry(h * 0.14, 8, 6), m, [0, h * 0.62, 0]);
+  return b.build({ cast: true });
+}

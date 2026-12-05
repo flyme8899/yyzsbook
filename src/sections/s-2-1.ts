@@ -2,7 +2,7 @@ import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, drawArrow, roundRectPath, type C2 } from '../core/canvasKit';
 import type { Section } from '../data/types';
-import { chips, note, segmented } from '../ui/kit';
+import { chips, note, segmented, taskList } from '../ui/kit';
 import { setFont } from './helpers';
 import { CAMPUS, drawCampus, mapRect, northArrow, type Rect } from './campusMap';
 
@@ -28,7 +28,19 @@ export const ch2_1: Section = {
     '在图上量曲线距离（如小路）时，可用细线贴合曲线后再拉直量算，误差更小。',
   ],
   hint: '先让学生在图上找出校门和教学楼，再问「从校门到教学楼怎么走、大约多远」，量算就有了真实目的。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      ruler: (_: boolean) => {},
+      dir: (_: boolean) => {},
+      legend: (_: boolean) => {},
+    };
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '拖动直尺两端，量出教学楼到操场的实地距离', done: (f) => (done.ruler = f) },
+        { text: '三种定向法都试一遍，说说哪种最准', done: (f) => (done.dir = f) },
+        { text: '打开图例，找出「操场」用的是哪个符号', done: (f) => (done.legend = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = el('div', { class: 'stage-caption', text: '拖动直尺两端的圆点，量一量两点之间的实地距离。' });
     stageHost.appendChild(cap);
@@ -285,13 +297,17 @@ export const ch2_1: Section = {
       label: '方向判读',
       onChange: (v) => {
         dirMode = v as typeof dirMode;
+        dirSeen.add(v);
+        if (dirSeen.size >= 3) done.dir(true);
         draw();
       },
     });
 
+    const dirSeen = new Set<string>();
     const row = el('div', { class: 'chip-row' });
     const legBtn = el('button', { class: 'chip on', type: 'button', text: '显示图例' });
     legBtn.addEventListener('click', () => {
+      if (!showLegend) done.legend(true);
       showLegend = !showLegend;
       legBtn.classList.toggle('on', showLegend);
       draw();

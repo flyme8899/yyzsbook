@@ -4,7 +4,7 @@ import { C } from '../core/palette';
 import { circleAtLat, createStage, globeMesh, graticule, latLonToVec3, matte, textSprite, applyLabelScale } from '../core/threeKit';
 import { globeTexture } from '../core/textures';
 import type { Section } from '../data/types';
-import { button, chips, note, readout, segmented } from '../ui/kit';
+import { button, chips, note, readout, segmented, taskList } from '../ui/kit';
 import { caption, cleanup } from './helpers';
 
 const CITIES = [
@@ -45,7 +45,19 @@ export const ch1_2: Section = {
     '更精确的测量显示赤道周长约 40075 千米，课本取「约 4 万千米」的约数，便于记忆。',
   ],
   hint: '先让学生用手指沿地球仪找出赤道和一条经线，再打开经纬网，比先讲定义更直观。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      shape: (_: boolean) => {},
+      layers: (_: boolean) => {},
+      coord: (_: boolean) => {},
+    };
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '按顺序看四种认识，说出「天圆地方」错在哪', done: (f) => (done.shape = f) },
+        { text: '打开地轴、赤道、经纬网，看清地球仪的骨架', done: (f) => (done.layers = f) },
+        { text: '输入一组经纬度，判断它在哪个半球', done: (f) => (done.coord = f) },
+      ]);
+    }
     const stage = createStage(stageHost, { fov: 36, dist: 7.6, minDist: 4.2, maxDist: 13, autoRotate: 0.08 });
     stage.rig.pitch = 0.22;
     const cap = caption(stageHost, '先看人类怎样一步步认识地球的形状，再转到地球仪上找经纬线。');
@@ -230,7 +242,10 @@ export const ch1_2: Section = {
       const row = el('div', { class: 'chip-row' });
       SHAPE_STEPS.forEach((s, i) => {
         const b = el('button', { class: `chip${i === shapeStep ? ' on' : ''}`, type: 'button', text: `${i + 1}. ${s.t}` });
-        b.addEventListener('click', () => setShapeStep(i));
+        b.addEventListener('click', () => {
+          setShapeStep(i);
+          if (i >= 3) done.shape(true);
+        });
         row.appendChild(b);
       });
       body.appendChild(row);
@@ -254,10 +269,13 @@ export const ch1_2: Section = {
       ];
       const row = el('div', { class: 'chip-row' });
       body.appendChild(row);
+      const layerSeen = new Set<string>();
       for (const o of opts) {
         const b = el('button', { class: `chip${o.on ? ' on' : ''}`, type: 'button', text: o.label });
         b.addEventListener('click', () => {
           const next = !b.classList.contains('on');
+          if (next) layerSeen.add(o.k);
+          if (layerSeen.size >= 4) done.layers(true);
           b.classList.toggle('on', next);
           if (o.k === 'axis') axis.visible = next;
           if (o.k === 'poles') poles.visible = next;
@@ -288,6 +306,7 @@ export const ch1_2: Section = {
       );
       body.appendChild(form);
       const apply = () => {
+        done.coord(true);
         const lat = Math.max(-90, Math.min(90, Number(latIn.value) || 0));
         const lon = Math.max(-180, Math.min(180, Number(lonIn.value) || 0));
         placePin(lat, lon);

@@ -2,7 +2,7 @@ import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, drawGraticule, drawLand, equirect, roundRectPath } from '../core/canvasKit';
 import type { Section } from '../data/types';
-import { note, readout, segmented, slider } from '../ui/kit';
+import { note, readout, segmented, slider, taskList } from '../ui/kit';
 import { caption, cleanup, setFont, toast } from './helpers';
 
 const CITIES = [
@@ -51,7 +51,20 @@ export const ch4_3: Section = {
     '「雨极」乞拉朋齐年降水量常超过 11000 毫米，位于喜马拉雅山南麓的迎风坡，是地形影响降水的典型例子。',
   ],
   hint: '先看柱状图的「雨季在哪几个月」，再和地图上的位置对应，学生就能把季节分配与气候类型联系起来。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      month: (_: boolean) => {},
+      bar: (_: boolean) => {},
+      slope: (_: boolean) => {},
+    };
+    const modeSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '在降水分布图上点两座城市，比较年降水量', done: (f) => (done.month = f) },
+        { text: '把月份拖过全年，看新加坡和北京的雨季差在哪', done: (f) => (done.bar = f) },
+        { text: '把气流含水量调到最大，看迎风坡与背风坡的差别', done: (f) => (done.slope = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = caption(stageHost, '颜色越深，年降水量越大。点一点城市，读出它的降水数据。');
     let mode: 'map' | 'bar' | 'mountain' = 'map';
@@ -315,8 +328,16 @@ export const ch4_3: Section = {
           step: 1,
           value: month,
           format: (v) => `${v} 月`,
+          play: { speed: 1.6, loop: true },
+          ticks: [
+            { v: 1, label: '1 月' },
+            { v: 4, label: '4 月' },
+            { v: 7, label: '7 月' },
+            { v: 10, label: '10 月' },
+          ],
           onInput: (v) => {
             month = v;
+            if (v >= 11) done.bar(true);
             drawBar();
           },
         });
@@ -335,6 +356,7 @@ export const ch4_3: Section = {
           format: (v) => `${v}%`,
           onInput: (v) => {
             humidity = v;
+            if (v >= 80) done.slope(true);
             drawMountain();
           },
         });
@@ -354,6 +376,8 @@ export const ch4_3: Section = {
       ],
       value: 'map',
       onChange: (v) => {
+        modeSeen.add(v);
+        if (modeSeen.size >= 3) done.month(true);
         mode = v as typeof mode;
         renderDeck();
         draw();
