@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { el } from '../core/dom';
 import { createCanvas, drawGraticule, drawLand, equirect, roundRectPath } from '../core/canvasKit';
-import { broadleaf, createStage, lowPolyTree, matte, textSprite } from '../core/threeKit';
+import { Builder, fbm, forest, house, mat, ribbon, ridged, rng, rock, waterMaterial, type TreeKind } from '../core/models';
+import { createStage, matte, textSprite } from '../core/threeKit';
 import type { Section } from '../data/types';
 import { note, readout, segmented, slider } from '../ui/kit';
 import { caption, cleanup, pick, setFont, toast } from './helpers';
@@ -34,57 +35,58 @@ function yPlace(m: number) {
   return Math.max(0, yOf(m) - Y0);
 }
 
-function edged(x: number, z: number, inner: number) {
-  const e = Math.max(Math.abs(x) / (TW * 0.5), Math.abs(z) / (TD * 0.5));
-  const k = e <= 0.84 ? 0 : e >= 1 ? 1 : (e - 0.84) / 0.16;
-  const s = k * k * (3 - 2 * k);
-  return inner * (1 - s) + 30 * s;
+function sstep(x: number, a: number, b: number) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
 }
 
+const uv = (x: number, z: number) => [x / (TW / 2), z / (TD / 2)];
+
 function mountainMeters(x: number, z: number) {
-  const u = x / 1.15;
-  const v = z / 0.95;
-  const p1 = Math.exp(-(u * u * 1.7 + v * v * 2.1));
-  const p2 = Math.exp(-((u + 0.85) ** 2 * 2.4 + (v - 0.15) ** 2 * 2.6)) * 0.72;
-  const p3 = Math.exp(-((u - 0.95) ** 2 * 2.6 + (v + 0.25) ** 2 * 2.8)) * 0.55;
-  const ridge = Math.exp(-v * v * 1.35) * Math.exp(-u * u * 0.4) * 0.34;
-  const raw = 480 + 4200 * Math.min(1, p1 + p2 + p3 + ridge);
-  return edged(x, z, raw);
+  const [u, v] = uv(x, z);
+  const rv = v - 0.2 * Math.sin(u * 1.9 + 0.4);
+  const mass = Math.exp(-rv * rv * 3.4) * (1 - 0.32 * u * u);
+  const peaks = ridged(x * 1.5 + 3.1, z * 1.5 + 0.7, 5);
+  const spurs = ridged(x * 3.4 + 9, z * 3.4, 3);
+  const m = 660 + 4000 * mass * (0.32 + 0.85 * peaks) + 520 * spurs * mass;
+  return Math.min(4850, m);
 }
 
 function plateauMeters(x: number, z: number) {
-  const r = Math.hypot(x / 1.18, z / 0.86);
-  const edge = r <= 0.58 ? 0 : r >= 1.02 ? 1 : (r - 0.58) / 0.44;
-  const s = edge * edge * (3 - 2 * edge);
-  const top = 3300 - 220 * Math.exp(-((x - 0.15) ** 2) * 4.5) * Math.max(0, z + 0.2);
-  const inner = top * (1 - s) + 520 * s;
-  return edged(x, z, inner);
+  const [u, v] = uv(x, z);
+  const th = Math.atan2(v, u);
+  const rr = Math.hypot(u / 0.84, v / 0.8);
+  const rim = 1 + 0.07 * Math.sin(th * 5 + 1.2) + (fbm(Math.cos(th) * 2 + 5, Math.sin(th) * 2 + 5, 3) - 0.5) * 0.22;
+  const t = sstep(rr, rim - 0.05, rim + 0.2);
+  const gully = ridged(x * 4 + 2, z * 4, 2);
+  const top = 3200 + (fbm(x * 1.4, z * 1.4, 4) - 0.5) * 320;
+  const apron = 620 + 520 * (1 - sstep(rr, rim, rim + 0.6)) - gully * 140 * t;
+  return top * (1 - t) + apron * t;
 }
 
 function hillMeters(x: number, z: number) {
-  const bumps: [number, number, number, number][] = [
-    [-0.72, 0.12, 250, 0.52],
-    [0.12, -0.28, 340, 0.58],
-    [0.86, 0.26, 220, 0.46],
-    [-0.18, 0.58, 180, 0.4],
-    [0.48, 0.48, 150, 0.36],
-  ];
-  let h = 80;
-  for (const [bx, bz, amp, s] of bumps) {
-    h += amp * Math.exp(-(((x - bx) / s) ** 2 + ((z - bz) / s) ** 2));
-  }
-  return edged(x, z, h);
+  const n = Math.min(1, Math.max(0, (fbm(x * 1.25 + 7, z * 1.25 + 2, 4) - 0.28) / 0.46));
+  return 70 + 370 * Math.pow(n, 1.15);
+}
+
+function riverZ(x: number) {
+  return Math.sin(((x + 1.35) / 2.7) * Math.PI * 2) * 0.38;
 }
 
 function plainMeters(x: number, z: number) {
-  return 42 + x * 3 + 8 * Math.sin(z * 1.4);
+  const d = Math.abs(z - riverZ(x));
+  const base = 44 + 10 * fbm(x * 1.2, z * 1.2, 3) + x * 2;
+  return d < 0.16 ? base - 14 * (1 - d / 0.16) : base;
 }
 
 function basinMeters(x: number, z: number) {
-  const r = Math.hypot(x / 1.22, z / 0.92);
-  const rim = Math.exp(-((r - 0.8) ** 2) / 0.014);
-  const inner = 300 + rim * 1550 + Math.max(0, r - 0.8) * 420;
-  return edged(x, z, inner);
+  const [u, v] = uv(x, z);
+  const rr = Math.hypot(u / 0.96, v / 0.92);
+  const floor = 330 + 90 * fbm(x * 1.6, z * 1.6, 3);
+  const ring = Math.exp(-((rr - 0.76) ** 2) / 0.032);
+  const crest = floor + ring * (1150 + 900 * ridged(x * 2.2 + 4, z * 2.2, 4));
+  const outer = rr > 0.76 ? 560 + 1100 * (1 - sstep(rr, 0.76, 1.35)) : 0;
+  return Math.max(crest, outer);
 }
 
 const HEIGHT: Record<string, (x: number, z: number) => number> = {
@@ -96,35 +98,129 @@ const HEIGHT: Record<string, (x: number, z: number) => number> = {
 };
 
 type RGB = [number, number, number];
-const GRASS: RGB = [0.42, 0.56, 0.34];
-const MEADOW: RGB = [0.62, 0.58, 0.36];
-const ROCK: RGB = [0.5, 0.44, 0.36];
-const SNOW: RGB = [0.94, 0.96, 0.95];
-const FIELD_A: RGB = [0.5, 0.62, 0.34];
-const FIELD_B: RGB = [0.74, 0.72, 0.4];
+const hex = (h: number): RGB => {
+  const c = new THREE.Color(h);
+  return [c.r, c.g, c.b];
+};
+const ELEV: [number, RGB][] = [
+  [0, hex(0x5c8c48)],
+  [200, hex(0x76a052)],
+  [500, hex(0x93a35a)],
+  [1000, hex(0xa69a62)],
+  [2000, hex(0x9a7e5c)],
+  [3000, hex(0x86705c)],
+];
+const ROCK = hex(0x857668);
+const SNOW = hex(0xf1f5f4);
+const MEADOW = hex(0xb4a768);
+const FIELD = [hex(0x8db152), hex(0xc6b85e), hex(0x6f9a48), hex(0xb3a95a)];
 
 function mix(a: RGB, b: RGB, t: number): RGB {
   const k = Math.min(1, Math.max(0, t));
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
 
-function colorAt(key: string, meters: number, slope: number, x: number, z: number): RGB {
-  if (key === '平原') {
-    const stripe = (Math.floor((x + 2) * 3) + Math.floor((z + 2) * 2)) % 2 === 0;
-    return mix(stripe ? FIELD_A : FIELD_B, [0.62, 0.55, 0.36], Math.min(0.35, slope * 2));
+function elevColor(m: number): RGB {
+  for (let i = ELEV.length - 1; i >= 0; i--) {
+    if (m >= ELEV[i][0]) {
+      const nxt = ELEV[i + 1];
+      if (!nxt) return ELEV[i][1];
+      return mix(ELEV[i][1], nxt[1], (m - ELEV[i][0]) / (nxt[0] - ELEV[i][0]));
+    }
   }
-  if (meters > 3400) return mix(SNOW, ROCK, Math.min(1, slope * 1.25));
-  if (key === '盆地' && meters < 480) return [0.36, 0.52, 0.32];
-  if (slope > 0.5) return mix(ROCK, GRASS, 0.12);
-  if (key === '高原') return mix(MEADOW, ROCK, Math.min(0.65, slope * 0.8));
-  if (key === '丘陵') return mix([0.46, 0.6, 0.34], ROCK, slope * 0.45);
-  return mix(GRASS, ROCK, Math.min(0.8, slope * 0.85 + (meters > 2200 ? 0.2 : 0)));
+  return ELEV[0][1];
+}
+
+function colorAt(key: string, meters: number, slope: number, x: number, z: number): RGB {
+  const n = fbm(x * 4 + 11, z * 4, 2);
+  let c: RGB;
+  if (key === '平原') {
+    const cell = Math.floor((x + 2) * 3.2) * 7 + Math.floor((z + 2) * 2.4) * 3;
+    c = FIELD[((cell % 4) + 4) % 4];
+    if (Math.abs(z - riverZ(x)) < 0.26) c = hex(0x6a9a4c);
+  } else if (key === '高原' && meters > 2900 && slope < 0.35) {
+    c = mix(MEADOW, hex(0xa39c66), n);
+  } else {
+    c = elevColor(meters);
+    if (meters > 3500) c = mix(c, SNOW, sstep(meters, 3500, 3900) * (1 - sstep(slope, 0.55, 0.8)));
+  }
+  if (key !== '平原') c = mix(c, ROCK, sstep(slope, 0.42, 0.72) * (meters > 3500 ? 0.6 : 1));
+  const k = 0.9 + n * 0.18;
+  return [c[0] * k, c[1] * k, c[2] * k];
+}
+
+let strataTex: THREE.CanvasTexture | null = null;
+function strataTexture() {
+  if (strataTex) return strataTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  const bands = ['#b89a6e', '#a88759', '#c7aa7a', '#987650', '#b3926a', '#8f7050', '#c0a072', '#a3845c'];
+  let y = 0;
+  let i = 0;
+  while (y < 256) {
+    const h = 14 + ((i * 37) % 23);
+    g.fillStyle = bands[i % bands.length];
+    g.fillRect(0, y, 64, h);
+    g.fillStyle = 'rgba(60,40,20,.18)';
+    g.fillRect(0, y + h - 1.5, 64, 1.5);
+    for (let k = 0; k < 8; k++) {
+      g.fillStyle = `rgba(${k % 2 ? '255,245,225' : '70,50,30'},.08)`;
+      g.fillRect((k * 23 + i * 11) % 64, y + ((k * 5) % h), 10, 2);
+    }
+    y += h;
+    i++;
+  }
+  strataTex = new THREE.CanvasTexture(c);
+  strataTex.colorSpace = THREE.SRGBColorSpace;
+  strataTex.wrapS = strataTex.wrapT = THREE.RepeatWrapping;
+  return strataTex;
+}
+
+/** 模型四周的剖面墙：能看到地层，也让高低一眼可比 */
+function buildWalls(heightAt: (x: number, z: number) => number, sx: number, sz: number) {
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  let run = 0;
+  const edge = (pts: [number, number][]) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, z0] = pts[i];
+      const [x1, z1] = pts[i + 1];
+      const y0 = yPlace(heightAt(x0, z0));
+      const y1 = yPlace(heightAt(x1, z1));
+      const d = Math.hypot(x1 - x0, z1 - z0);
+      const u0 = run / 0.6;
+      const u1 = (run + d) / 0.6;
+      run += d;
+      const vy = (y: number) => y / 1.6;
+      pos.push(x0, 0, z0, x1, 0, z1, x1, y1, z1, x0, 0, z0, x1, y1, z1, x0, y0, z0);
+      uvs.push(u0, 0, u1, 0, u1, vy(y1), u0, 0, u1, vy(y1), u0, vy(y0));
+    }
+  };
+  const hx = TW / 2;
+  const hz = TD / 2;
+  const line = (a: [number, number], b: [number, number], n: number) =>
+    Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n] as [number, number]);
+  edge(line([-hx, hz], [hx, hz], sx));
+  edge(line([hx, hz], [hx, -hz], sz));
+  edge(line([hx, -hz], [-hx, -hz], sx));
+  edge(line([-hx, -hz], [-hx, hz], sz));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: strataTexture(), roughness: 0.95, side: THREE.DoubleSide }));
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
 }
 
 function buildTerrain(key: string) {
   const heightAt = HEIGHT[key];
-  const sx = 46;
-  const sz = 34;
+  const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+  const sx = small ? 56 : 76;
+  const sz = small ? 44 : 60;
   const geo = new THREE.PlaneGeometry(TW, TD, sx, sz);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
@@ -165,11 +261,7 @@ function buildTerrain(key: string) {
     const mx = (met.getX(i) + met.getX(i + 1) + met.getX(i + 2)) / 3;
     const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
     const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
-    let [r, g, b] = colorAt(key, mx, slope, cx, cz);
-    const shade = 0.78 + 0.22 * Math.min(1, mx / 4000);
-    r *= shade;
-    g *= shade;
-    b *= shade;
+    const [r, g, b] = colorAt(key, mx, slope, cx, cz);
     for (let k = 0; k < 3; k++) {
       base[(i + k) * 3] = cols[(i + k) * 3] = r;
       base[(i + k) * 3 + 1] = cols[(i + k) * 3 + 1] = g;
@@ -183,15 +275,38 @@ function buildTerrain(key: string) {
   );
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  return { mesh, base, min, max };
+  const walls = buildWalls(heightAt, sx, sz);
+  return { mesh, walls, base, min, max };
 }
 
-function placeTree(g: THREE.Group, key: string, x: number, z: number, h: number) {
-  const meters = HEIGHT[key](x, z);
-  if (meters < 50 || meters > 1800) return;
-  const t = meters > 900 ? lowPolyTree(h, 0x3e6846) : broadleaf(h, 0x4d7844);
-  t.position.set(x, yPlace(meters) - 0.02, z);
-  g.add(t);
+type Spot = { x: number; y: number; z: number; s: number; m: number };
+
+/** 按海拔和坡度撒树：只在合适的高度带、坡度不太陡的地方 */
+function scatter(key: string, n: number, lo: number, hi: number, seed: number, scale: [number, number], maxSlope = 0.5) {
+  const r = rng(seed);
+  const h = HEIGHT[key];
+  const out: Spot[] = [];
+  for (let i = 0; i < n * 8 && out.length < n; i++) {
+    const x = (r() - 0.5) * (TW - 0.24);
+    const z = (r() - 0.5) * (TD - 0.24);
+    const m = h(x, z);
+    if (m < lo || m > hi) continue;
+    const dx = yPlace(h(x + 0.04, z)) - yPlace(h(x - 0.04, z));
+    const dz = yPlace(h(x, z + 0.04)) - yPlace(h(x, z - 0.04));
+    if (Math.hypot(dx, dz) / 0.08 > maxSlope * 2) continue;
+    if (key === '平原' && Math.abs(z - riverZ(x)) < 0.2) continue;
+    out.push({ x, y: yPlace(m) - 0.01, z, s: scale[0] + r() * (scale[1] - scale[0]), m });
+  }
+  return out;
+}
+
+type Flora = { mesh: THREE.InstancedMesh; spots: Spot[] };
+
+function plant(g: THREE.Group, kind: TreeKind, spots: Spot[], variant: number, floras: Flora[]) {
+  if (!spots.length) return;
+  const mesh = forest(kind, spots, variant);
+  g.add(mesh);
+  floras.push({ mesh, spots });
 }
 
 function relation(key: string, min: number, max: number, level: number) {
@@ -209,14 +324,24 @@ type Built = {
   group: THREE.Group;
   label: THREE.Sprite;
   mesh: THREE.Mesh;
+  walls: THREE.Mesh;
   base: Float32Array;
   min: number;
   max: number;
+  floras: Flora[];
+  props: { obj: THREE.Object3D; m: number }[];
 };
 
-function tintTerrain(mesh: THREE.Mesh, on: boolean) {
-  (mesh.material as THREE.MeshStandardMaterial).color.set(on ? 0xffffff : 0xb7b0a4);
+function tintTerrain(b: Built, on: boolean) {
+  const c = on ? 0xffffff : 0xb7b0a4;
+  (b.mesh.material as THREE.MeshStandardMaterial).color.set(c);
+  (b.walls.material as THREE.MeshStandardMaterial).color.set(c);
 }
+
+const _mx = new THREE.Matrix4();
+const _q0 = new THREE.Quaternion();
+const _v0 = new THREE.Vector3();
+const _s0 = new THREE.Vector3();
 
 function flood(built: Built, level: number) {
   const col = built.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
@@ -239,6 +364,15 @@ function flood(built: Built, level: number) {
     }
   }
   col.needsUpdate = true;
+  for (const f of built.floras) {
+    f.spots.forEach((s, i) => {
+      const k = s.m > level ? s.s : 0;
+      _mx.compose(_v0.set(s.x, s.y, s.z), _q0.setFromEuler(new THREE.Euler(0, i * 1.7, 0)), _s0.set(k, k, k));
+      f.mesh.setMatrixAt(i, _mx);
+    });
+    f.mesh.instanceMatrix.needsUpdate = true;
+  }
+  for (const p of built.props) p.obj.visible = p.m > level;
 }
 
 export const ch3_2: Section = {
@@ -265,15 +399,17 @@ export const ch3_2: Section = {
   build(stageHost, deck) {
     const threeHost = el('div', { class: 'substage' });
     stageHost.appendChild(threeHost);
-    const stage = createStage(threeHost, { fov: 40, dist: 23, minDist: 12, maxDist: 36, autoRotate: 0 });
+    const stage = createStage(threeHost, { fov: 40, dist: 20.5, minDist: 10, maxDist: 36, autoRotate: 0, rich: true });
     stage.rig.pitch = 0.7;
     stage.rig.yaw = 0.42;
     stage.rig.target.set(0, 0.35, 0);
     const cap = caption(stageHost, '拖动海拔参照面：同一次高度，五种地形谁先被淹没。');
 
-    const table = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.28, 4.4), matte(0xe4d3b6));
-    table.position.y = -0.16;
-    table.receiveShadow = true;
+    const waters: ReturnType<typeof waterMaterial>[] = [];
+    const table = new Builder()
+      .add(new THREE.BoxGeometry(17.2, 0.26, 4.4), mat(0xd9c4a0, { rough: 0.7 }), [0, -0.16, 0])
+      .add(new THREE.BoxGeometry(17.4, 0.06, 4.6), mat(0x9c7a56, { rough: 0.6 }), [0, -0.3, 0])
+      .build({ cast: false });
     stage.root.add(table);
 
     const built: Built[] = [];
@@ -289,78 +425,130 @@ export const ch3_2: Section = {
       const g = new THREE.Group();
       g.position.set(spots[i].x, 0, spots[i].z);
       g.userData.pick = d.key;
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(TW + 0.18, 0.1, TD + 0.16), matte(0xf3e7d2));
-      plinth.position.y = -0.02;
-      plinth.receiveShadow = true;
+      const plinth = new Builder()
+        .add(new THREE.BoxGeometry(TW + 0.2, 0.08, TD + 0.2), mat(0xf3e7d2, { rough: 0.8 }), [0, -0.03, 0])
+        .add(new THREE.BoxGeometry(TW + 0.26, 0.02, TD + 0.26), mat(0x8a6e50, { rough: 0.7 }), [0, -0.075, 0])
+        .build({ cast: false });
       g.add(plinth);
       const terr = buildTerrain(d.key);
-      g.add(terr.mesh);
-      if (d.key === '平原') {
-        const pts: THREE.Vector3[] = [];
-        for (let k = 0; k <= 22; k++) {
-          const t = k / 22;
-          const x = -1.35 + t * 2.7;
-          const z = Math.sin(t * Math.PI * 2) * 0.38;
-          pts.push(new THREE.Vector3(x, yPlace(plainMeters(x, z)) + 0.03, z));
-        }
-        const river = new THREE.Mesh(
-          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.05, 5, false),
-          matte(0x6e98a0, { flat: false, rough: 0.25 }),
-        );
-        river.userData.lockTint = true;
-        g.add(river);
-        placeTree(g, d.key, -1.15, 0.72, 0.42);
-        placeTree(g, d.key, 0.2, -0.85, 0.5);
-        placeTree(g, d.key, 1.15, 0.55, 0.36);
+      g.add(terr.mesh, terr.walls);
+      const floras: Flora[] = [];
+      const props: { obj: THREE.Object3D; m: number }[] = [];
+      if (d.key === '山地') {
+        plant(g, 'conifer', scatter(d.key, 46, 700, 2300, 11, [0.2, 0.32], 0.55), 0, floras);
+        plant(g, 'conifer', scatter(d.key, 20, 700, 1500, 12, [0.24, 0.34], 0.5), 2, floras);
+      } else if (d.key === '高原') {
+        plant(g, 'broad', scatter(d.key, 14, 600, 1100, 21, [0.2, 0.28], 0.4), 1, floras);
+        plant(g, 'bush', scatter(d.key, 18, 2950, 3500, 22, [0.12, 0.18], 0.25), 0, floras);
       } else if (d.key === '丘陵') {
-        [[-0.7, 0.15, 0.42], [0.15, -0.2, 0.48], [0.8, 0.25, 0.36], [-0.2, 0.55, 0.34], [0.45, -0.55, 0.32]].forEach(
-          ([x, z, h]) => placeTree(g, d.key, x, z, h),
-        );
+        plant(g, 'broad', scatter(d.key, 30, 120, 450, 31, [0.2, 0.3], 0.5), 0, floras);
+        plant(g, 'conifer', scatter(d.key, 12, 200, 450, 32, [0.2, 0.28], 0.5), 1, floras);
+        plant(g, 'bush', scatter(d.key, 16, 60, 300, 33, [0.14, 0.2], 0.5), 1, floras);
+      } else if (d.key === '平原') {
+        const rows: Spot[] = [];
+        for (let k = 0; k < 16; k++) {
+          const x = -1.25 + k * 0.17;
+          for (const side of [-1, 1]) {
+            const z = riverZ(x) + side * 0.24;
+            if (Math.abs(z) > TD / 2 - 0.12) continue;
+            const m = plainMeters(x, z);
+            rows.push({ x, y: yPlace(m) - 0.005, z, s: 0.2, m });
+          }
+        }
+        plant(g, 'poplar', rows.filter((_, k) => k % 3 !== 0), 0, floras);
+        const pts: THREE.Vector3[] = [];
+        for (let k = 0; k <= 40; k++) {
+          const x = -TW / 2 + (k / 40) * TW;
+          pts.push(new THREE.Vector3(x, yPlace(32) + 0.012, riverZ(x)));
+        }
+        const rw = waterMaterial(0x5f93a0, 1.5, 0.95);
+        const river = new THREE.Mesh(ribbon(pts, 0.2, 80).geometry, rw.material);
+        g.add(river);
+        waters.push(rw);
+        const homes: [number, number, number][] = [
+          [0.75, 0.62, 0.2],
+          [0.98, 0.72, -0.3],
+          [0.62, 0.86, 0.1],
+          [-0.85, -0.68, 0],
+          [-0.62, -0.8, 0.4],
+        ];
+        homes.forEach(([x, z, rot], k) => {
+          const h = house({ w: 1.2, d: 0.9, roofColor: k % 2 ? 0x9a5b42 : 0xb0704a, wall: 0xf1e4cc, chimney: false });
+          h.scale.setScalar(0.17);
+          const m = plainMeters(x, z);
+          h.position.set(x, yPlace(m), z);
+          h.rotation.y = rot;
+          g.add(h);
+          props.push({ obj: h, m });
+        });
       } else if (d.key === '盆地') {
-        const lake = new THREE.Mesh(
-          new THREE.CircleGeometry(0.36, 20),
-          new THREE.MeshStandardMaterial({ color: 0x6a96a0, roughness: 0.2, metalness: 0.05 }),
-        );
+        plant(g, 'broad', scatter(d.key, 16, 330, 600, 51, [0.18, 0.26], 0.35), 2, floras);
+        plant(g, 'conifer', scatter(d.key, 30, 700, 2000, 52, [0.2, 0.3], 0.55), 1, floras);
+        const lw = waterMaterial(0x5f93a0, 1, 0.95);
+        const lakeGeo = new THREE.CircleGeometry(0.3, 28);
+        const lp = lakeGeo.attributes.position;
+        for (let k = 1; k < lp.count; k++) {
+          const a = Math.atan2(lp.getY(k), lp.getX(k));
+          const rr = 1 + 0.18 * Math.sin(a * 3 + 1) + 0.08 * Math.sin(a * 5);
+          lp.setXY(k, lp.getX(k) * rr * 1.25, lp.getY(k) * rr);
+        }
+        const lake = new THREE.Mesh(lakeGeo, lw.material);
         lake.rotation.x = -Math.PI / 2;
-        lake.position.y = yPlace(basinMeters(0, 0)) + 0.035;
-        lake.userData.lockTint = true;
+        let lakeY = 0;
+        for (const [x, z] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.25], [0, -0.25]]) lakeY = Math.max(lakeY, yPlace(basinMeters(x, z)));
+        lake.position.set(0.05, lakeY + 0.012, 0);
         g.add(lake);
-        placeTree(g, d.key, -0.45, 0.35, 0.4);
-        placeTree(g, d.key, 0.4, -0.2, 0.36);
-        placeTree(g, d.key, 0.1, 0.55, 0.32);
-      } else if (d.key === '山地') {
-        placeTree(g, d.key, -1.2, 0.7, 0.4);
-        placeTree(g, d.key, 1.15, -0.55, 0.34);
-      } else {
-        placeTree(g, d.key, -0.9, -0.55, 0.28);
-        placeTree(g, d.key, 0.85, 0.4, 0.26);
+        waters.push(lw);
+      }
+      if (d.key === '山地' || d.key === '高原') {
+        const rr = rng(i * 13 + 5);
+        for (let k = 0; k < 6; k++) {
+          const x = (rr() - 0.5) * (TW - 0.4);
+          const z = (rr() - 0.5) * (TD - 0.4);
+          const m = HEIGHT[d.key](x, z);
+          const rk = rock(0.05 + rr() * 0.05, k, 0x8a7d70);
+          rk.position.set(x, yPlace(m), z);
+          g.add(rk);
+          props.push({ obj: rk, m });
+        }
       }
       stage.root.add(g);
       const lb = textSprite(d.key, { size: 0.48, bg: 'rgba(255,252,243,.92)', color: '#4a4236' });
       lb.position.set(spots[i].x, yPlace(terr.max) + 0.42, spots[i].z);
       stage.root.add(lb);
-      built.push({ key: d.key, group: g, label: lb, mesh: terr.mesh, base: terr.base, min: terr.min, max: terr.max });
+      built.push({ key: d.key, group: g, label: lb, mesh: terr.mesh, walls: terr.walls, base: terr.base, min: terr.min, max: terr.max, floras, props });
       pickables.push(g);
     });
 
-    const sheetMat = new THREE.MeshStandardMaterial({
-      color: 0x6f9ea6,
-      transparent: true,
-      opacity: 0.32,
-      roughness: 0.12,
-      metalness: 0.04,
-      depthWrite: false,
-    });
     let level = 200;
-    const sheet = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.035, 3.7), sheetMat);
-    sheet.position.y = Math.max(0.04, yPlace(level));
-    stage.root.add(sheet);
+    const tank = new THREE.Mesh(
+      new THREE.BoxGeometry(15.6, 1, 3.7),
+      new THREE.MeshStandardMaterial({ color: 0x5f97a6, transparent: true, opacity: 0.2, roughness: 0.2, depthWrite: false }),
+    );
+    const surf = waterMaterial(0x78aab2, 10, 0.42);
+    surf.material.depthWrite = false;
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(15.6, 3.7), surf.material);
+    sheet.rotation.x = -Math.PI / 2;
+    waters.push(surf);
+    const rimLine = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(15.6, 1, 3.7)),
+      new THREE.LineBasicMaterial({ color: 0x4f8790, transparent: true, opacity: 0.35 }),
+    );
+    stage.root.add(tank, sheet, rimLine);
     let selected: string | null = null;
     const aim = new THREE.Vector3(0, 0.35, 0);
-    stage.onFrame(() => stage.rig.target.lerp(aim, 0.12));
+    stage.onFrame((dt) => {
+      stage.rig.target.lerp(aim, 0.12);
+      for (const w of waters) w.update(dt, [0.012, 0.006]);
+    });
 
     function paintLevel() {
-      sheet.position.y = Math.max(0.05, yPlace(level));
+      const h = Math.max(0.05, yPlace(level));
+      tank.scale.y = h;
+      tank.position.y = h / 2;
+      rimLine.scale.y = h;
+      rimLine.position.y = h / 2;
+      sheet.position.y = h;
       for (const b of built) flood(b, level);
     }
     paintLevel();
@@ -386,7 +574,7 @@ export const ch3_2: Section = {
       selected = key;
       built.forEach((b) => {
         const on = !key || b.key === key;
-        tintTerrain(b.mesh, on);
+        tintTerrain(b, on);
         b.label.material.opacity = on ? 1 : 0.4;
       });
       if (key) {
