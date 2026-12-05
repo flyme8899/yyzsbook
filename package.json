@@ -2,7 +2,7 @@
   "name": "classroom-geo-booklet",
   "private": true,
   "version": "1.0.0",
-  "description": "课堂地理小册 · 人教版《地理》七年级上册（2024 年秋）配套教学演示",
+  "description": "教学演示 / 配套学习。选择教材后进入课堂地理小册，或课堂历史小册的单元与课文目录。",
   "type": "module",
   "scripts": {
     "dev": "vite",
