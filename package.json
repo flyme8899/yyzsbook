@@ -1,0 +1,22 @@
+{
+  "name": "classroom-geo-booklet",
+  "private": true,
+  "version": "1.0.0",
+  "description": "课堂地理小册 · 人教版《地理》七年级上册（2024 年秋）配套教学演示",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "shots": "python3 scripts/shots.py"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.180.0",
+    "topojson-client": "^3.1.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  }
+}
