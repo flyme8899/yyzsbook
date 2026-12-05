@@ -61,15 +61,15 @@ export const ch4_4: Section = {
     const deckCovers = () => getComputedStyle(deck).position === 'absolute';
 
     function layout() {
-      const reserve = deckCovers() ? Math.min(330, Math.max(188, c.h * 0.42)) : 10;
+      const reserve = deckCovers() ? Math.min(c.h * 0.62, Math.max(188, deck.offsetHeight + 14)) : 10;
       const top = 34;
       const avail = Math.max(160, c.h - top - reserve);
-      const mapH = Math.max(96, Math.min(avail * 0.6, (c.w - 28) / 2));
+      const mapH = Math.max(96, Math.min(avail * 0.5, (c.w - 28) / 2));
       const mapW = Math.min(c.w - 24, mapH * 2);
       const map = { x: (c.w - mapW) / 2, y: top, w: mapW, h: mapW / 2 };
       const panelY = map.y + map.h + 8;
       const panelH = Math.max(78, top + avail - panelY);
-      const landW = Math.max(96, Math.min(168, (c.w - 36) * 0.34));
+      const landW = Math.max(96, Math.min(230, (c.w - 36) * 0.4, panelH * 1.7));
       return {
         map,
         chart: { x: 12, y: panelY, w: c.w - 24 - landW - 8, h: panelH },
