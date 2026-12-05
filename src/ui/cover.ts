@@ -22,7 +22,6 @@ export function coverView(go: (hash: string) => void) {
     { class: 'cover-actions' },
     el('button', { class: 'big-btn', type: 'button', onclick: () => go('#/s/first-class') }, '从地理第一课开始', el('span', { text: '→' })),
     el('button', { class: 'big-btn ghost', type: 'button', onclick: () => go('#/toc') }, '全书目录'),
-    el('button', { class: 'big-btn ghost', type: 'button', onclick: () => go('#/') }, '← 选择教材'),
   );
   text.appendChild(actions);
 

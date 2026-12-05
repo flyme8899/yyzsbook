@@ -1,0 +1,768 @@
+/* 活页版外壳：书桌 / 3D 书本 / 活页 / 总览 */
+:root {
+  --sh-bg: #1a120c;
+  --sh-ink: #f4ead8;
+  --sh-soft: #c9bca6;
+  --sh-faint: #96897a;
+  --sh-line: rgba(244, 234, 216, 0.16);
+  --sh-gold: #d9a441;
+  --sh-teal: #2f8f86;
+  --sh-paper: #f6efdf;
+}
+
+body.shell-mode {
+  background: var(--sh-bg);
+}
+
+body.shell-mode #app {
+  display: block;
+}
+
+/* ───────── 书桌 ───────── */
+.desk {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--sh-ink);
+}
+
+.desk-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.desk-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.desk-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 45%, transparent 40%, rgba(8, 5, 3, 0.72) 100%);
+}
+
+.desk-brand {
+  position: absolute;
+  top: 22px;
+  left: 26px;
+}
+
+.desk-brand b {
+  display: block;
+  font-size: 30px;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+
+.desk-brand span {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  letter-spacing: 0.2em;
+  color: var(--sh-soft);
+}
+
+.desk-search {
+  position: absolute;
+  top: 20px;
+  right: 26px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.desk-search input {
+  width: min(380px, 40vw);
+  padding: 10px 14px;
+  background: rgba(244, 234, 216, 0.92);
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 14px;
+  color: #2b2620;
+}
+
+.desk-search button {
+  padding: 9px 12px;
+  background: transparent;
+  border: 0;
+  color: var(--sh-soft);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.desk-search button:hover {
+  color: var(--sh-ink);
+}
+
+.desk-card {
+  position: absolute;
+  left: 50%;
+  top: 70%;
+  transform: translate(-50%, 0);
+  width: 236px;
+  padding: 12px 16px 14px;
+  background: var(--sh-paper);
+  border: 0;
+  border-radius: 3px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  color: #2b2620;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.desk-card:hover {
+  transform: translate(-50%, -4px);
+}
+
+.desk-card b {
+  display: block;
+  font-size: 34px;
+  letter-spacing: 0.1em;
+}
+
+.desk-card span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #6b6154;
+}
+
+.desk-card em {
+  display: block;
+  margin-top: 6px;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--sh-teal);
+}
+
+.desk-start {
+  position: absolute;
+  right: 26px;
+  top: 92px;
+  width: 216px;
+  padding: 12px 14px;
+  background: rgba(232, 240, 252, 0.94);
+  border: 0;
+  border-radius: 3px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  text-align: left;
+  cursor: pointer;
+  color: #24303f;
+}
+
+.desk-start i {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  color: #5a6b80;
+}
+
+.desk-start b {
+  display: block;
+  margin: 4px 0;
+  font-size: 20px;
+}
+
+.desk-start span {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #5a6b80;
+}
+
+.desk-foot {
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  bottom: 14px;
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--sh-faint);
+}
+
+/* ───────── 3D 书本 ───────── */
+.book3d {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--sh-ink);
+}
+
+.book3d-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.book3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.book3d-top {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.book3d-top button {
+  padding: 7px 12px;
+  background: rgba(244, 234, 216, 0.08);
+  border: 1px solid var(--sh-line);
+  border-radius: 8px;
+  color: var(--sh-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.book3d-top button:hover {
+  border-color: var(--sh-gold);
+}
+
+.book3d-top .b-title {
+  font-size: 14px;
+  color: var(--sh-soft);
+}
+
+.book3d-top .b-spacer {
+  flex: 1;
+}
+
+.book3d-top .b-leaf b {
+  color: var(--sh-gold);
+  font-weight: 500;
+}
+
+.book3d-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  background: rgba(26, 18, 12, 0.72);
+  border: 1px solid var(--sh-line);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--sh-soft);
+  white-space: nowrap;
+}
+
+.book3d-nav {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.book3d-nav button {
+  width: 34px;
+  height: 34px;
+  background: rgba(244, 234, 216, 0.08);
+  border: 1px solid var(--sh-line);
+  border-radius: 8px;
+  color: var(--sh-ink);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.book3d-nav button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.book3d-nav .b-page {
+  min-width: 190px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--sh-soft);
+}
+
+.book3d-tools {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  display: flex;
+  gap: 6px;
+}
+
+.book3d-tools button {
+  width: 34px;
+  height: 34px;
+  background: rgba(244, 234, 216, 0.08);
+  border: 1px solid var(--sh-line);
+  border-radius: 8px;
+  color: var(--sh-ink);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.book3d-foot {
+  position: absolute;
+  left: 18px;
+  bottom: 20px;
+  font-size: 12px;
+  color: var(--sh-faint);
+  max-width: 34vw;
+}
+
+/* ───────── 活页 ───────── */
+.leaf {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: minmax(300px, 380px) 1fr;
+  background: var(--sh-bg);
+  color: var(--sh-ink);
+  animation: leaf-rise 0.5s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+@keyframes leaf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.leaf-top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--sh-line);
+  background: rgba(26, 18, 12, 0.9);
+}
+
+.lf-back {
+  padding: 7px 12px;
+  background: rgba(244, 234, 216, 0.08);
+  border: 1px solid var(--sh-line);
+  border-radius: 8px;
+  color: var(--sh-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.lf-head {
+  flex: 1;
+  min-width: 0;
+}
+
+.lf-fig {
+  display: block;
+  font-size: 12px;
+  color: var(--sh-faint);
+}
+
+.lf-head h1 {
+  margin: 2px 0 0;
+  font-size: 20px;
+}
+
+.leaf-steps {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaf-steps li {
+  padding: 6px 12px;
+  border: 1px solid var(--sh-line);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--sh-soft);
+  cursor: pointer;
+}
+
+.leaf-steps li.past {
+  color: var(--sh-ink);
+  border-color: rgba(217, 164, 65, 0.4);
+}
+
+.leaf-steps li.on {
+  background: var(--sh-gold);
+  border-color: var(--sh-gold);
+  color: #2b2620;
+}
+
+.leaf-left {
+  overflow: auto;
+  padding: 18px;
+  border-right: 1px solid var(--sh-line);
+  background: rgba(244, 234, 216, 0.04);
+}
+
+.lf-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  background: rgba(217, 164, 65, 0.16);
+  border-radius: 999px;
+  font-size: 12px;
+  color: #ffe2a6;
+}
+
+.lf-q {
+  margin: 14px 0;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.lf-opts {
+  display: grid;
+  gap: 8px;
+}
+
+.lf-opts button {
+  padding: 11px 14px;
+  background: rgba(244, 234, 216, 0.06);
+  border: 1px solid var(--sh-line);
+  border-radius: 10px;
+  color: var(--sh-ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lf-opts button:hover {
+  border-color: var(--sh-gold);
+}
+
+.lf-opts button.on {
+  border-color: var(--sh-gold);
+  background: rgba(217, 164, 65, 0.16);
+}
+
+.lf-reveal {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--sh-soft);
+}
+
+.lf-tip {
+  margin: 14px 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--sh-faint);
+}
+
+.lf-go {
+  margin-top: 6px;
+  padding: 10px 16px;
+  background: var(--sh-gold);
+  border: 0;
+  border-radius: 10px;
+  color: #2b2620;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.lf-lead {
+  margin: 14px 0 10px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--sh-soft);
+}
+
+.lf-points {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.lf-points li {
+  margin-bottom: 8px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.lf-answer {
+  margin-top: 14px;
+  padding: 12px 14px;
+  background: rgba(47, 143, 134, 0.16);
+  border: 1px solid rgba(47, 143, 134, 0.5);
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.lf-extend {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--sh-line);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--sh-soft);
+}
+
+.lf-extend b {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--sh-ink);
+}
+
+.lf-stamp {
+  display: none;
+  margin-top: 16px;
+  width: 96px;
+  padding: 8px 0;
+  border: 2px solid #c2714f;
+  border-radius: 8px;
+  color: #c2714f;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  transform: rotate(-6deg);
+}
+
+.lf-stamp.on {
+  display: block;
+}
+
+.leaf-right {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 0;
+}
+
+.leaf-stage {
+  position: relative;
+  min-height: 0;
+  background: radial-gradient(120% 90% at 50% 30%, #3a3229 0%, #241c15 60%, #17120d 100%);
+}
+
+.leaf-stage .stage-mount {
+  position: absolute;
+  inset: 0;
+}
+
+.leaf-deck {
+  padding: 12px 16px;
+  border-top: 1px solid var(--sh-line);
+  background: rgba(26, 18, 12, 0.92);
+}
+
+/* 活页内的任务清单沿用旧样式，仅调色 */
+.leaf .task-list {
+  background: rgba(244, 234, 216, 0.06);
+  border-color: var(--sh-line);
+  color: var(--sh-ink);
+}
+
+/* ───────── 活页总览 ───────── */
+.ov {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--sh-paper);
+  color: #2b2620;
+  animation: leaf-rise 0.35s ease;
+}
+
+.ov-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 26px 12px;
+  border-bottom: 1px solid #e2d6bd;
+}
+
+.ov-head h2 {
+  margin: 0;
+  font-size: 24px;
+  color: #1f5f8f;
+}
+
+.ov-tabs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.ov-tab {
+  padding: 5px 12px;
+  border: 1px solid #d8ccb4;
+  border-radius: 3px;
+  font-size: 13px;
+  color: #6b6154;
+}
+
+.ov-tab.brand {
+  background: #1f5f8f;
+  border-color: #1f5f8f;
+  color: #fff;
+}
+
+.ov-tab.on {
+  border-color: #2f8f86;
+  color: #2f8f86;
+  font-weight: 600;
+}
+
+.ov-count {
+  margin-left: auto;
+  font-size: 13px;
+  color: #6b6154;
+}
+
+.ov-close {
+  padding: 6px 12px;
+  background: transparent;
+  border: 0;
+  color: #6b6154;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ov-body {
+  overflow: auto;
+  padding: 18px 26px 40px;
+}
+
+.ov-ch {
+  margin: 18px 0 10px;
+  font-size: 15px;
+  color: #2b2620;
+}
+
+.ov-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 14px;
+}
+
+.ov-card {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  background: #fffaf0;
+  border: 1px solid #e2d6bd;
+  border-radius: 4px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: 0.15s;
+}
+
+.ov-card:hover {
+  border-color: #2f8f86;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+
+.ov-thumb {
+  background: #efe6d2;
+  border: 1px solid #e2d6bd;
+  overflow: hidden;
+}
+
+.ov-thumb canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ov-no {
+  font-size: 12px;
+  color: #8c8272;
+}
+
+.ov-card b {
+  font-size: 15px;
+}
+
+.ov-page {
+  font-size: 12px;
+  color: #8c8272;
+}
+
+.ov-card.done {
+  border-color: #c2714f;
+}
+
+.ov-card.done .ov-page {
+  color: #c2714f;
+}
+
+/* ───────── 响应式 ───────── */
+@media (max-width: 900px) {
+  .leaf {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+  }
+  .leaf-left {
+    max-height: 38vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--sh-line);
+  }
+  .leaf-right {
+    min-height: 42vh;
+  }
+  .book3d-foot,
+  .desk-start {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .desk-brand b {
+    font-size: 22px;
+  }
+  .desk-search input {
+    width: 46vw;
+    font-size: 12px;
+  }
+  .desk-card {
+    width: 200px;
+    top: 66%;
+  }
+  .desk-card b {
+    font-size: 26px;
+  }
+  .book3d-hint {
+    font-size: 11px;
+    white-space: normal;
+    text-align: center;
+    width: 86vw;
+  }
+  .book3d-top .b-title {
+    display: none;
+  }
+  .leaf-steps li {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+}
