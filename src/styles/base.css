@@ -128,6 +128,34 @@ button {
   flex: 1;
 }
 
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.nav-books {
+  height: 44px;
+  padding: 0 16px;
+}
+
+.icon-btn.active {
+  background: var(--teal);
+  color: #fffdf6;
+  border-color: transparent;
+}
+
+.icon-btn.active:hover {
+  background: #275e5a;
+  color: #fffdf6;
+}
+
+.is-off {
+  display: none !important;
+}
+
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -1251,6 +1279,314 @@ button {
   max-width: 72em;
 }
 
+/* ============ 选择教材 ============ */
+.shelf,
+.hist-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: clamp(18px, 3vw, 42px) clamp(16px, 5vw, 72px) 48px;
+}
+
+.shelf-head h1,
+.hist-view h1,
+.hist-lesson-page h1 {
+  font-family: var(--serif);
+  font-size: clamp(32px, 4.4vw, 52px);
+  line-height: 1.08;
+  letter-spacing: 0.06em;
+  margin: 0 0 10px;
+  color: #26221b;
+}
+
+.shelf-head .cover-eyebrow,
+.hist-view .cover-eyebrow {
+  margin-bottom: 8px;
+}
+
+.shelf-lead,
+.hist-place {
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.85;
+  color: #4b4237;
+  max-width: 40em;
+  margin: 0;
+}
+
+.shelf-subjects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 28px 32px;
+  margin-top: 28px;
+  align-items: start;
+}
+
+.shelf-subject-label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.shelf-subject-label .k {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: #8a7351;
+}
+
+.shelf-subject-label h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+}
+
+.shelf-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.shelf-card {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  width: 100%;
+  min-height: 210px;
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid rgba(160, 132, 90, 0.38);
+  background: rgba(255, 252, 244, 0.78);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  color: inherit;
+  box-shadow: 0 18px 40px -28px rgba(84, 62, 30, 0.7);
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.shelf-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(47, 111, 106, 0.5);
+}
+
+.shelf-card:focus-visible,
+.hist-lesson:focus-visible,
+.nav-books:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}
+
+.shelf-face {
+  display: block;
+  align-self: start;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  background: #efe4cf;
+  aspect-ratio: 1274 / 1800;
+}
+
+.shelf-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+  object-position: center center;
+  background: #efe4cf;
+}
+
+.shelf-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px 16px 14px;
+  min-width: 0;
+}
+
+.shelf-body .subject,
+.shelf-body .kind {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: #8a7351;
+}
+
+.shelf-body .full {
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.55;
+  color: #2d2822;
+}
+
+.shelf-body .full .ed {
+  white-space: nowrap;
+}
+
+.shelf-body .product {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--teal);
+}
+
+.shelf-body .blurb {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #5c5144;
+}
+
+.shelf-body .enter {
+  margin-top: auto;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--teal);
+  padding-top: 8px;
+}
+
+.shelf-note {
+  margin: 28px 0 0;
+  max-width: 48em;
+  font-size: 12px;
+  line-height: 1.75;
+  color: #7d6f5a;
+  padding-top: 14px;
+  border-top: 1px solid rgba(150, 125, 85, 0.28);
+}
+
+.touch-btn {
+  min-height: 44px;
+  height: auto;
+  padding: 8px 16px;
+}
+
+.hist-lesson {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 4px 0;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgba(255, 252, 244, 0.45);
+  text-align: left;
+  cursor: pointer;
+  color: #3c342b;
+}
+
+.hist-lesson:hover {
+  background: rgba(47, 111, 106, 0.08);
+  border-color: rgba(47, 111, 106, 0.28);
+}
+
+.hist-lesson .n {
+  flex: none;
+  min-width: 3.2em;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #8a7351;
+}
+
+.hist-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hist-name .lt {
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.hist-tag {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: #245e59;
+  background: var(--teal-soft);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.hist-lesson .pg {
+  margin-left: auto;
+  flex: none;
+  font-size: 11px;
+  color: #b0a28b;
+  font-variant-numeric: tabular-nums;
+}
+
+.hist-lesson-page {
+  max-width: 40em;
+  padding-top: 8px;
+}
+
+.hist-lesson-page h1 {
+  font-size: clamp(28px, 3.6vw, 42px);
+}
+
+.hist-view .toc-head p {
+  font-size: 14px;
+  line-height: 1.7;
+  max-width: 42em;
+}
+
+.hist-view .toc-ch {
+  align-items: flex-start;
+}
+
+.hist-view .toc-ch .no {
+  white-space: nowrap;
+  flex: none;
+}
+
+.hist-view .toc-ch .t {
+  min-width: 0;
+}
+
+.hist-callout {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: rgba(47, 111, 106, 0.08);
+  border: 1px solid rgba(47, 111, 106, 0.22);
+}
+
+.hist-callout.quiet {
+  background: rgba(255, 252, 244, 0.7);
+  border-color: rgba(150, 125, 85, 0.35);
+}
+
+.hist-callout b {
+  font-family: var(--serif);
+  font-size: 15px;
+}
+
+.hist-callout p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: #4b4237;
+}
+
+.hist-nav,
+.hist-back {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.hist-nav .touch-btn:disabled {
+  opacity: 0.4;
+}
+
 /* ============ 移动端 ============ */
 @media (max-width: 900px) {
   body {
@@ -1261,10 +1597,14 @@ button {
     min-height: 52px;
     padding: 8px 12px;
     gap: 8px;
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
 
-  .brand-sub {
-    display: none;
+  .top-actions {
+    width: 100%;
+    margin-left: 0;
+    overflow-x: auto;
   }
 
   .brand-title {
@@ -1281,13 +1621,23 @@ button {
   }
 
   .icon-btn {
-    height: 36px;
-    padding: 0 11px;
-    font-size: 12px;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
   }
 
   .icon-btn .label {
     display: none;
+  }
+
+  .nav-books .label {
+    display: inline;
+  }
+
+  .brand-sub {
+    display: block;
+    font-size: 10px;
+    white-space: nowrap;
   }
 
   .counter {
@@ -1418,8 +1768,30 @@ button {
   }
 
   .toc-view,
-  .about-view {
-    padding-bottom: 60px;
+  .about-view,
+  .shelf,
+  .hist-view {
+    padding-bottom: 72px;
+  }
+
+  .shelf-subjects {
+    grid-template-columns: 1fr;
+    margin-top: 20px;
+  }
+
+  .shelf-card {
+    grid-template-columns: 118px minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .hist-lesson {
+    min-height: 56px;
+  }
+}
+
+@media (max-width: 520px) {
+  .shelf-card {
+    grid-template-columns: 108px minmax(0, 1fr);
   }
 }
 
