@@ -1,6 +1,26 @@
 import * as THREE from 'three';
 import { el } from '../core/dom';
-import { broadleaf, createStage, gableHouse, lowPolyTree, matte, textSprite } from '../core/threeKit';
+import {
+  Builder,
+  bridge,
+  car,
+  cropRows,
+  fbm,
+  fence,
+  forest,
+  grassTufts,
+  house,
+  lamp,
+  mat,
+  ownMaterials,
+  rng,
+  rock,
+  tower,
+  tree,
+  vertexMat,
+  waterMaterial,
+} from '../core/models';
+import { createStage, matte, textSprite } from '../core/threeKit';
 import type { Section } from '../data/types';
 import { note, readout, segmented, slider } from '../ui/kit';
 import { caption, cleanup, pick } from './helpers';
@@ -41,39 +61,66 @@ function furrowMaterial(base: string, line: string) {
   return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.96 });
 }
 
-function windowTexture() {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#e6dcc6';
-  g.fillRect(0, 0, 64, 128);
-  for (let y = 8; y < 122; y += 18) {
-    for (let x = 6; x < 58; x += 16) {
-      g.fillStyle = (x + y) % 32 === 0 ? '#f4e2a6' : '#7eafb4';
-      g.fillRect(x, y, 10, 12);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+const HILL = { x: 6.5, z: -4.8, rx: 2.6, rz: 2.1, h: 0.95 };
+const RIVER_Z = 3.4;
+
+/** 地面高度：平原 + 东北角的小山岗 + 南侧河道 */
+function groundH(x: number, z: number) {
+  const dx = (x - HILL.x) / HILL.rx;
+  const dz = (z - HILL.z) / HILL.rz;
+  const r = Math.sqrt(dx * dx + dz * dz);
+  const hill = r < 1 ? HILL.h * Math.pow(Math.cos((r * Math.PI) / 2), 1.4) * (0.86 + fbm(x * 0.9, z * 0.9, 3) * 0.28) : 0;
+  const rd = Math.abs(z - RIVER_Z);
+  const channel = rd < 1.15 ? -0.24 * smooth(1.15 - rd, 0, 0.5) : 0;
+  const ripple = (fbm(x * 0.6 + 4, z * 0.6, 3) - 0.5) * 0.03 * smooth(Math.abs(z - 0.55), 0.7, 1.4);
+  return hill + channel + ripple;
 }
 
-function tower(w: number, d: number, h: number, color: number, facade: THREE.Material) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matte(color));
-  body.position.y = h / 2;
-  body.castShadow = true;
-  body.receiveShadow = true;
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.08, d + 0.1), matte(0x6d6256));
-  lip.position.y = h + 0.02;
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.84, h * 0.76), facade);
-  front.position.set(0, h * 0.5, d / 2 + 0.02);
-  const side = new THREE.Mesh(new THREE.PlaneGeometry(d * 0.84, h * 0.76), facade);
-  side.position.set(w / 2 + 0.02, h * 0.5, 0);
-  side.rotation.y = Math.PI / 2;
-  g.add(body, lip, front, side);
-  return g;
+function groundMesh() {
+  const geo = new THREE.PlaneGeometry(30, 18, 120, 72);
+  geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position;
+  const cols = new Float32Array(p.count * 3);
+  const grass = new THREE.Color(0x93ad6f);
+  const grass2 = new THREE.Color(0x7f9d5e);
+  const sand = new THREE.Color(0xd9c9a0);
+  const mud = new THREE.Color(0x8f8a6a);
+  const hillTop = new THREE.Color(0x87a061);
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    const y = groundH(x, z);
+    p.setY(i, y);
+    c.copy(grass).lerp(grass2, fbm(x * 0.35, z * 0.35, 3));
+    const rd = Math.abs(z - RIVER_Z);
+    if (rd < 1.35) c.lerp(sand, smooth(1.35 - rd, 0, 0.35));
+    if (rd < 0.85) c.lerp(mud, smooth(0.85 - rd, 0, 0.3));
+    if (y > 0.15) c.lerp(hillTop, Math.min(1, y));
+    c.multiplyScalar(0.96 + fbm(x * 2.2, z * 2.2, 2) * 0.08);
+    cols[i * 3] = c.r;
+    cols[i * 3 + 1] = c.g;
+    cols[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, vertexMat(0.95, false));
+  m.receiveShadow = true;
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(30, 0.5, 18), mat(0x8a7a5c, { rough: 1 }));
+  skirt.position.y = -0.52;
+  return [m, skirt];
+}
+
+function truckModel() {
+  const b = new Builder();
+  b.add(new THREE.BoxGeometry(0.2, 0.22, 0.26), mat(0xc2714f, { rough: 0.4, metal: 0.2 }), [0.24, 0.17, 0]);
+  b.add(new THREE.BoxGeometry(0.05, 0.1, 0.22), mat(0x55707a, { rough: 0.15 }), [0.335, 0.21, 0]);
+  b.add(new THREE.BoxGeometry(0.44, 0.28, 0.28), mat(0xeee4d0, { rough: 0.7 }), [-0.1, 0.2, 0]);
+  b.add(new THREE.BoxGeometry(0.66, 0.04, 0.26), mat(0x4f4a44, { rough: 0.6 }), [0.02, 0.05, 0]);
+  for (const x of [0.22, -0.2]) {
+    for (const z of [0.12, -0.12]) b.add(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10), mat(0x2f2b28), [x, 0.05, z], [Math.PI / 2, 0, 0]);
+  }
+  return b.build();
 }
 
 export const ch5_2: Section = {
@@ -94,7 +141,7 @@ export const ch5_2: Section = {
   extend: ['我国常住人口城镇化率 2023 年约 66%，不同地区差异较大（更新数据，非课本原文）。'],
   hint: '让学生对比两张照片里的「房子高度、道路密度、土地利用」，再归纳乡村与城镇的差别。',
   build(stageHost, deck) {
-    const stage = createStage(stageHost, { fov: 36, dist: 18, minDist: 10, maxDist: 36, autoRotate: 0 });
+    const stage = createStage(stageHost, { fov: 36, dist: 18, minDist: 10, maxDist: 36, autoRotate: 0, rich: true });
     stage.rig.pitch = 0.56;
     stage.rig.yaw = 0.48;
     stage.rig.target.set(-0.4, 0.2, -0.4);
@@ -110,125 +157,214 @@ export const ch5_2: Section = {
       key.shadow.camera.updateProjectionMatrix();
     }
 
-    const ground = new THREE.Mesh(new THREE.BoxGeometry(30, 0.35, 18), matte(0x9aaf78));
-    ground.position.y = -0.18;
-    ground.receiveShadow = true;
-    stage.root.add(ground);
+    stage.root.add(...groundMesh());
+    const r = rng(52);
 
-    const river = new THREE.Mesh(
-      new THREE.BoxGeometry(30, 0.06, 1.7),
-      new THREE.MeshStandardMaterial({ color: 0x7eaeae, roughness: 0.22, metalness: 0.04 }),
-    );
-    river.position.set(0, 0.02, 3.35);
+    const water = waterMaterial(0x6d9fa4, 6, 0.9);
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(30, 2.0), water.material);
+    river.rotation.x = -Math.PI / 2;
+    river.position.set(0, -0.07, RIVER_Z);
+    river.receiveShadow = true;
     stage.root.add(river);
-    const bank = new THREE.Mesh(new THREE.BoxGeometry(30, 0.05, 0.28), matte(0xe0d2b0));
-    bank.position.set(0, 0.04, 2.4);
-    stage.root.add(bank);
+    const reeds = grassTufts([28, 0.5], 140, 7, 0x8aa25a);
+    reeds.position.set(0, -0.03, RIVER_Z - 1.05);
+    const reeds2 = grassTufts([28, 0.5], 140, 9, 0x8aa25a);
+    reeds2.position.set(0, -0.03, RIVER_Z + 1.05);
+    stage.root.add(reeds, reeds2);
 
     const roadMat = matte(0xd7c4a0);
     const road = new THREE.Mesh(new THREE.BoxGeometry(30, 0.05, 1.15), roadMat);
     road.position.set(0, 0.035, 0.55);
     road.receiveShadow = true;
     stage.root.add(road);
+    const curbs = new THREE.Group();
+    for (const z of [-0.06, 1.16]) {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(30, 0.07, 0.08), mat(0xc9bfae, { rough: 0.9 }));
+      c.position.set(0, 0.045, z);
+      c.receiveShadow = true;
+      curbs.add(c);
+    }
+    stage.root.add(curbs);
 
-    const hill = new THREE.Mesh(new THREE.IcosahedronGeometry(1.85, 1), matte(0x8aa06c));
-    hill.scale.set(1.4, 0.46, 1.2);
-    hill.position.set(5.6, 0.02, -4.35);
-    hill.castShadow = true;
-    hill.receiveShadow = true;
-    stage.root.add(hill);
+    const span = bridge(2.1, 1.0);
+    span.rotation.y = Math.PI / 2;
+    span.position.set(1.15, 0.0, RIVER_Z);
+    stage.root.add(span);
+
+    // 远处林带与对岸树丛，给场景纵深
+    const backTrees: { x: number; y: number; z: number; s: number }[] = [];
+    const farTrees: { x: number; y: number; z: number; s: number }[] = [];
+    for (let i = 0; i < 46; i++) {
+      const x = -14 + i * 0.62 + (r() - 0.5) * 0.4;
+      const z = -7.4 - r() * 1.3;
+      backTrees.push({ x, y: groundH(x, z), z, s: 0.9 + r() * 0.6 });
+    }
+    for (let i = 0; i < 34; i++) {
+      const x = -14 + i * 0.85 + (r() - 0.5) * 0.5;
+      const z = RIVER_Z + 1.7 + r() * 2.6;
+      farTrees.push({ x, y: 0, z, s: 0.7 + r() * 0.5 });
+    }
+    stage.root.add(forest('conifer', backTrees.filter((_, i) => i % 2 === 0), 1));
+    stage.root.add(forest('broad', backTrees.filter((_, i) => i % 2 === 1), 2));
+    stage.root.add(forest('broad', farTrees, 0));
+    const hillTrees: { x: number; y: number; z: number; s: number }[] = [];
+    for (let i = 0; i < 16; i++) {
+      const a = r() * Math.PI * 2;
+      const rr = 0.45 + r() * 0.45;
+      const x = HILL.x + Math.cos(a) * rr * HILL.rx;
+      const z = HILL.z + Math.sin(a) * rr * HILL.rz;
+      if (Math.hypot(x - (HILL.x - 0.15), z - (HILL.z + 0.25)) < 0.9) continue;
+      hillTrees.push({ x, y: groundH(x, z), z, s: 0.7 + r() * 0.4 });
+    }
+    stage.root.add(forest('conifer', hillTrees, 2));
+    for (let i = 0; i < 6; i++) {
+      const rk = rock(0.12 + r() * 0.12, i, 0x9a9080);
+      const x = HILL.x + (r() - 0.5) * 3;
+      const z = HILL.z + (r() - 0.5) * 2.4;
+      rk.position.set(x, groundH(x, z), z);
+      stage.root.add(rk);
+    }
 
     const fields = new THREE.Group();
-    const plots: [number, number, number, number, string, string][] = [
-      [-1.5, -2.15, 2.2, 1.45, '#c6c86e', '#8aa04a'],
-      [0.9, -2.15, 2.2, 1.45, '#b7c48a', '#6f8a42'],
-      [-1.5, -3.75, 2.2, 1.35, '#d2cb78', '#8a9848'],
-      [0.9, -3.75, 2.2, 1.35, '#c2c47a', '#7a9444'],
-      [3.3, -2.9, 2.0, 2.3, '#b9c46e', '#6d8840'],
+    const plots: [number, number, number, number, string, string, number][] = [
+      [-1.5, -2.15, 2.2, 1.45, '#c6b56a', '#8f8a48', 0xc9b25a],
+      [0.9, -2.15, 2.2, 1.45, '#9fae6c', '#6f8a42', 0x6f9a44],
+      [-1.5, -3.75, 2.2, 1.35, '#a9b36a', '#7a9444', 0x7fa24a],
+      [0.9, -3.75, 2.2, 1.35, '#d2c178', '#9a8a48', 0xd6bc5e],
+      [3.2, -2.9, 1.9, 2.3, '#9fb36a', '#6d8840', 0x5f8f42],
     ];
-    for (const [x, z, w, d, a, b] of plots) {
+    for (const [x, z, w, d, a, b, crop] of plots) {
       const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), furrowMaterial(a, b));
       f.rotation.x = -Math.PI / 2;
-      f.position.set(x, 0.03, z);
+      f.position.set(x, 0.04, z);
       f.receiveShadow = true;
       fields.add(f);
+      const rows = cropRows(w - 0.2, d - 0.2, crop, Math.round(d * 5), Math.round(w * 6));
+      rows.position.set(x, 0.04, z);
+      fields.add(rows);
     }
+    const ridge = (x: number, z: number, w: number, d: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), mat(0x9c8a64, { rough: 1 }));
+      m.position.set(x, 0.045, z);
+      m.receiveShadow = true;
+      fields.add(m);
+    };
+    ridge(-0.3, -2.95, 4.7, 0.1);
+    ridge(-0.3, -1.4, 4.7, 0.08);
+    ridge(-0.3, -4.45, 4.7, 0.08);
+    ridge(-0.3, -2.95, 0.08, 3.0);
+    ridge(2.2, -2.95, 0.08, 3.0);
+    const stack = (x: number, z: number) => {
+      const s = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.34, 9), mat(0xd9b960, { rough: 1 }));
+      s.position.set(x, 0.2, z);
+      s.castShadow = true;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.12, 9), mat(0xcfae55, { rough: 1 }));
+      base.position.set(x, 0.07, z);
+      base.castShadow = true;
+      fields.add(s, base);
+    };
+    stack(4.45, -1.75);
+    stack(4.5, -2.25);
     stage.root.add(fields);
 
     const village = new THREE.Group();
-    const homes: [number, number, number][] = [
-      [-6.3, -1.55, 0],
-      [-4.7, -2.7, 0.4],
-      [-5.5, 0.15, -0.2],
-      [-3.5, -1.35, 0.15],
-      [-6.8, -3.3, 0.2],
+    const homes: [number, number, number, Parameters<typeof house>[0]][] = [
+      [-6.3, -1.55, 0, { w: 1.25, d: 0.95, wall: 0xf1e4cc, roofColor: 0x9a5b42, porch: true }],
+      [-4.7, -2.7, 0.4, { w: 1.05, d: 0.9, wall: 0xe8d4b4, roofColor: 0x5f6f73, roof: 'hip' }],
+      [-5.5, 0.15, -0.2, { w: 1.0, d: 0.85, wall: 0xf3e9d6, roofColor: 0xa86b48, chimney: false }],
+      [-3.5, -1.35, 0.15, { w: 0.95, d: 0.9, floors: 2, floorH: 0.5, wall: 0xe9dcc2, roofColor: 0x8f5a42 }],
+      [-6.8, -3.3, 0.2, { w: 1.15, d: 0.9, wall: 0xe3cfae, roofColor: 0x76604c, roof: 'hip', shutters: 0x8a6a45 }],
     ];
-    homes.forEach(([x, z, rot], i) => {
-      const h = gableHouse({
-        w: 1.05,
-        d: 0.9,
-        wallH: 0.72,
-        wall: i % 2 ? 0xf3e6cf : 0xe7d3b4,
-        roof: i % 3 === 0 ? 0x8f5a42 : 0xa86b48,
-      });
+    homes.forEach(([x, z, rot, o]) => {
+      const h = house(o);
       h.position.set(x, 0, z);
       h.rotation.y = rot;
       village.add(h);
     });
-    for (let i = 0; i < 7; i++) {
-      const t = i % 2 ? broadleaf(0.7 + (i % 3) * 0.08, 0x4e7844) : lowPolyTree(0.75, 0x3e6844);
-      t.position.set(-7.2 + i * 0.55, 0, -4.15 + Math.sin(i) * 0.25);
+    const yard = fence(1.9);
+    yard.position.set(-6.3, 0, -0.55);
+    const yard2 = fence(1.4);
+    yard2.rotation.y = Math.PI / 2;
+    yard2.position.set(-7.35, 0, -1.3);
+    village.add(yard, yard2);
+    const vTrees: { x: number; y: number; z: number; s: number }[] = [];
+    for (let i = 0; i < 9; i++) vTrees.push({ x: -7.6 + i * 0.6, y: 0, z: -4.4 + Math.sin(i * 1.3) * 0.3, s: 0.75 + (i % 3) * 0.12 });
+    village.add(forest('broad', vTrees, 1));
+    for (const [x, z, k] of [
+      [-2.7, -0.4, 'poplar'],
+      [-2.4, -0.45, 'poplar'],
+      [-7.6, 0.3, 'broad'],
+      [-4.9, 0.5, 'bush'],
+      [-3.3, 1.65, 'bush'],
+    ] as [number, number, 'poplar' | 'broad' | 'bush'][]) {
+      const t = tree(k, k === 'bush' ? 0.9 : 1.05, Math.round(x * 3));
+      t.position.set(x, 0, z);
       village.add(t);
     }
-    const pond = new THREE.Mesh(
-      new THREE.CircleGeometry(0.55, 18),
-      new THREE.MeshStandardMaterial({ color: 0x7eaeae, roughness: 0.18, metalness: 0.05 }),
-    );
+    const pondW = waterMaterial(0x6fa3a3, 2, 0.95);
+    const pond = new THREE.Mesh(new THREE.CircleGeometry(0.58, 24), pondW.material);
     pond.rotation.x = -Math.PI / 2;
-    pond.position.set(-4.2, 0.04, 1.7);
-    village.add(pond);
-    const well = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.28, 8), matte(0xcbb89a));
-    ring.position.y = 0.14;
-    const wellWater = new THREE.Mesh(
-      new THREE.CircleGeometry(0.16, 12),
-      new THREE.MeshStandardMaterial({ color: 0x6a96a0, roughness: 0.15 }),
-    );
-    wellWater.rotation.x = -Math.PI / 2;
-    wellWater.position.y = 0.26;
-    well.add(ring, wellWater);
+    pond.position.set(-4.2, 0.05, 1.7);
+    const pondRim = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.06, 5, 24), mat(0xb5a88e, { rough: 1 }));
+    pondRim.rotation.x = -Math.PI / 2;
+    pondRim.position.set(-4.2, 0.04, 1.7);
+    village.add(pond, pondRim);
+    const well = new Builder()
+      .add(new THREE.CylinderGeometry(0.22, 0.25, 0.28, 10), mat(0xcbb89a, { rough: 1 }), [0, 0.14, 0])
+      .add(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 10), mat(0x4f7c86, { rough: 0.2 }), [0, 0.26, 0])
+      .add(new THREE.BoxGeometry(0.03, 0.5, 0.03), mat(0x6e4f36), [0.2, 0.4, 0])
+      .add(new THREE.BoxGeometry(0.03, 0.5, 0.03), mat(0x6e4f36), [-0.2, 0.4, 0])
+      .add(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), mat(0x8a6a45), [0, 0.6, 0], [0, 0, Math.PI / 2])
+      .add(new THREE.ConeGeometry(0.34, 0.18, 4), mat(0x9a5b42), [0, 0.74, 0], [0, Math.PI / 4, 0])
+      .build();
     well.position.set(-5.9, 0, -0.85);
     village.add(well);
-    stage.root.add(village);
+    stage.root.add(ownMaterials(village));
+    ownMaterials(fields);
 
-    const facadeEast = new THREE.MeshStandardMaterial({ map: windowTexture(), roughness: 0.55 });
-    const facadeWest = new THREE.MeshStandardMaterial({ map: facadeEast.map, roughness: 0.55 });
     const cityEast = new THREE.Group();
-    const eastSpecs: [number, number, number, number, number, number][] = [
-      [-0.4, -2.3, 1.15, 0.95, 2.4, 0xd9cdb4],
-      [1.15, -2.15, 1.25, 1.05, 3.6, 0xcfc3aa],
-      [2.7, -3.35, 1.1, 0.95, 2.8, 0xe2d6c0],
-      [0.2, -3.7, 1.2, 1.0, 4.4, 0xd5c8b0],
+    const eastSpecs: [number, number, number, number, number, string][] = [
+      [-0.4, -2.3, 1.05, 0.9, 2.4, '#ddd1b8'],
+      [1.15, -2.15, 1.15, 0.95, 3.6, '#cfd3cf'],
+      [2.75, -3.35, 1.0, 0.9, 2.8, '#e2d6c0'],
+      [0.2, -3.75, 1.1, 0.9, 4.4, '#d4cfc4'],
     ];
-    for (const [x, z, w, d, h, col] of eastSpecs) {
-      const b = tower(w, d, h, col, facadeEast);
+    eastSpecs.forEach(([x, z, w, d, h, tone], i) => {
+      const b = tower({ w, d, h, seed: i + 1, tone });
       b.position.set(x, 0, z);
       cityEast.add(b);
+    });
+    const shop = house({ w: 2.0, d: 1.05, roof: 'flat', wall: 0xe6b964, trim: 0xfaf2df, shutters: null, chimney: false, floorH: 0.8 });
+    shop.position.set(3.2, 0, -1.15);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.04, 0.3), mat(0xc2714f, { rough: 0.7 }));
+    awning.position.set(3.2, 0.66, -1.15 + 0.62);
+    awning.rotation.x = 0.25;
+    cityEast.add(shop, awning);
+    const school = house({ w: 2.3, d: 1.25, floors: 2, floorH: 0.55, roof: 'flat', wall: 0xeee5d4, trim: 0xc9d8d4, shutters: null, chimney: false });
+    school.position.set(-1.6, 0, -0.85);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.1, 6), mat(0xd8d8d0, { rough: 0.4, metal: 0.4 }));
+    pole.position.set(-2.95, 0.55, -0.35);
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.01), mat(0xc84b3c, { rough: 0.7 }));
+    flag.position.set(-2.81, 1.0, -0.35);
+    cityEast.add(school, pole, flag);
+    const street: { x: number; y: number; z: number; s: number }[] = [];
+    for (let i = 0; i < 7; i++) {
+      for (const sx of [0.5, 1.8]) street.push({ x: sx, y: 0, z: -0.25 - i * 0.82, s: 0.62 });
     }
-    const shop = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 1.15), matte(0xd9a441));
-    shop.position.set(3.2, 0.42, -1.15);
-    shop.castShadow = true;
-    cityEast.add(shop);
-    const school = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.15, 1.3), matte(0xe7dcc8));
-    school.position.set(-1.6, 0.58, -0.85);
-    school.castShadow = true;
-    cityEast.add(school);
-    stage.root.add(cityEast);
+    cityEast.add(forest('broad', street, 3));
+    for (let i = 0; i < 4; i++) {
+      const lp = lamp(0.75);
+      lp.position.set(-0.6 + i * 1.6, 0, 1.25);
+      lp.rotation.y = -Math.PI / 2;
+      cityEast.add(lp);
+    }
+    stage.root.add(ownMaterials(cityEast));
+
     const cityLabels = new THREE.Group();
     const shopSign = textSprite('商店', { size: 0.4, bg: 'rgba(255,252,243,.9)', color: '#8a5a32' });
-    shopSign.position.set(3.2, 1.35, -1.15);
+    shopSign.position.set(3.2, 1.45, -1.15);
     const schoolSign = textSprite('学校', { size: 0.4, bg: 'rgba(255,252,243,.9)', color: '#2f6f6a' });
-    schoolSign.position.set(-1.6, 1.55, -0.85);
+    schoolSign.position.set(-1.6, 1.75, -0.85);
     cityLabels.add(shopSign, schoolSign);
     stage.root.add(cityLabels);
 
@@ -239,25 +375,40 @@ export const ch5_2: Section = {
       [-5.4, 0.1, 2.6],
       [-3.4, -1.3, 5.2],
     ];
-    for (const [x, z, h] of westSpecs) {
-      const b = tower(1.15, 1.0, h, 0xd5cbb6, facadeWest);
+    westSpecs.forEach(([x, z, h], i) => {
+      const b = tower({ w: 1.1, d: 0.95, h, seed: i + 5, tone: i % 2 ? '#e7dcc8' : '#d9d0c0', podium: i % 2 === 0 });
       b.position.set(x, 0, z);
       cityWest.add(b);
+    });
+    stage.root.add(ownMaterials(cityWest));
+
+    const avenue = new THREE.Group();
+    const aveMat = mat(0x9e9a92, { rough: 0.9 });
+    const ave = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.04, 6.4), aveMat);
+    ave.position.set(1.15, 0.045, -2.2);
+    ave.receiveShadow = true;
+    avenue.add(ave);
+    for (let i = 0; i < 9; i++) {
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.01, 0.3), mat(0xf3efe2, { rough: 0.6 }));
+      dash.position.set(1.15, 0.07, 0.6 - i * 0.7);
+      avenue.add(dash);
     }
-    stage.root.add(cityWest);
+    const cars = [car(0x3f6f8a), car(0xd9a441), car(0xe9e4da)];
+    cars.forEach((c, i) => {
+      c.rotation.y = Math.PI / 2;
+      c.position.set(i % 2 ? 0.92 : 1.38, 0.06, -1 - i * 1.5);
+      avenue.add(c);
+    });
+    stage.root.add(ownMaterials(avenue));
 
-    const avenue = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.04, 6.4), matte(0xb7b3aa));
-    avenue.position.set(1.15, 0.04, -2.2);
-    stage.root.add(avenue);
-
-    const truck = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.26), matte(0xc2714f));
-    truck.position.set(0, 0.2, 0.55);
+    const truck = truckModel();
+    truck.position.set(0, 0.06, 0.55);
     stage.root.add(truck);
 
     const sites = [
       { name: '甲地', x: -1.6, z: 2.35, y: 0, pros: '靠近河流，取水方便，地形平坦', cons: '离河太近，洪水期有被淹的风险' },
       { name: '乙地', x: 2.5, z: 0.55, y: 0, pros: '紧邻道路，交通便利，便于运输', cons: '占用耕地，噪声和尾气影响较大' },
-      { name: '丙地', x: 5.6, z: -4.2, y: 0.85, pros: '地势较高，排水好，远离洪水', cons: '离水源和道路较远，取水运输不便' },
+      { name: '丙地', x: HILL.x - 0.15, z: HILL.z + 0.25, y: groundH(HILL.x - 0.15, HILL.z + 0.25), pros: '地势较高，排水好，远离洪水', cons: '离水源和道路较远，取水运输不便' },
     ];
     const siteGroup = new THREE.Group();
     const pickables: THREE.Object3D[] = [];
@@ -270,7 +421,7 @@ export const ch5_2: Section = {
         new THREE.CylinderGeometry(0.55, 0.55, 0.05, 16),
         new THREE.MeshStandardMaterial({ color: 0xf3e4c4, transparent: true, opacity: 0.9 }),
       );
-      pad.position.set(s.x, 0.04 + (s.name === '丙地' ? 0.55 : 0), s.z);
+      pad.position.set(s.x, s.y + 0.04, s.z);
       pad.userData.pick = s.name;
       pole.userData.pick = s.name;
       flagMesh.userData.pick = s.name;
@@ -479,6 +630,13 @@ export const ch5_2: Section = {
     describe(0);
 
     stage.onFrame((dt, t) => {
+      water.update(dt, [0.035, 0.004]);
+      pondW.update(dt, [0.006, 0.004]);
+      cars.forEach((c, i) => {
+        const dir = i % 2 ? 1 : -1;
+        c.rotation.y = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+        c.position.z = -5.2 + ((((t * 0.45 + i * 1.7) * dir) % 5.6) + 5.6) % 5.6;
+      });
       truck.visible = mode === 'flow' || urban > 0.32;
       if (truck.visible) truck.position.x = Math.sin(t * 0.35) * (mode === 'flow' ? 10 : 6);
       if (mode === 'flow') {
