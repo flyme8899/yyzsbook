@@ -2,7 +2,26 @@ import * as THREE from 'three';
 import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, roundRectPath } from '../core/canvasKit';
-import { broadleaf, createStage, gableHouse, lowPolyTree, matte } from '../core/threeKit';
+import {
+  Builder,
+  cloud as cloudModel,
+  cropRows,
+  fbm,
+  fence,
+  forest,
+  grassTufts,
+  house,
+  lamp,
+  mat,
+  ribbon,
+  rng,
+  rock,
+  snowOnRoof,
+  tree,
+  waterMaterial,
+  type TreeKind,
+} from '../core/models';
+import { createStage, matte } from '../core/threeKit';
 import type { Section } from '../data/types';
 import { note, readout, slider } from '../ui/kit';
 import { caption, cleanup, setFont } from './helpers';
@@ -39,33 +58,6 @@ function skyPhrase(temp: number, cloud: number, precip: number) {
   return '晴';
 }
 
-function grassTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#8eaa6c';
-  g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 900; i++) {
-    g.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,.045)' : 'rgba(40,70,28,.055)';
-    g.fillRect((i * 53) % 256, (i * 97) % 256, 12, 3);
-  }
-  g.fillStyle = '#d2cb6a';
-  g.fillRect(12, 14, 78, 52);
-  g.fillStyle = '#7d9448';
-  for (let y = 18; y < 62; y += 5) g.fillRect(14, y, 74, 2);
-  g.fillStyle = '#b9c56e';
-  g.fillRect(150, 168, 86, 58);
-  g.fillStyle = '#6d8a42';
-  for (let y = 172; y < 222; y += 5) g.fillRect(154, y, 78, 2);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2.2, 1.8);
-  tex.anisotropy = 8;
-  return tex;
-}
-
 export const ch4_1: Section = {
   id: 'ch4-1',
   chapterId: 'ch4',
@@ -89,7 +81,7 @@ export const ch4_1: Section = {
   build(stageHost, deck) {
     const threeHost = el('div', { class: 'substage' });
     stageHost.appendChild(threeHost);
-    const stage = createStage(threeHost, { fov: 36, dist: 13.5, minDist: 7, maxDist: 24, autoRotate: 0 });
+    const stage = createStage(threeHost, { fov: 36, dist: 13.5, minDist: 7, maxDist: 24, autoRotate: 0, rich: true });
     stage.rig.pitch = 0.42;
     stage.rig.yaw = 0.62;
     stage.rig.target.set(0, 0.4, 0.2);
@@ -102,138 +94,274 @@ export const ch4_1: Section = {
     stage.scene.fog = fog;
     stage.scene.background = new THREE.Color(0xf4e6cc);
 
-    const groundMat = new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.96, metalness: 0 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    stage.root.add(ground);
-
-    const road = new THREE.Mesh(new THREE.BoxGeometry(16, 0.045, 1.25), matte(0xd5c6a4));
-    road.position.set(0, 0.03, 1.35);
-    road.receiveShadow = true;
-    stage.root.add(road);
-    const lane = new THREE.Mesh(new THREE.BoxGeometry(16, 0.01, 0.06), matte(0xf4f0e4));
-    lane.position.set(0, 0.06, 1.35);
-    stage.root.add(lane);
-
+    const r = rng(41);
     const creekPts: THREE.Vector3[] = [];
     for (let i = 0; i <= 16; i++) {
       const t = i / 16;
-      creekPts.push(new THREE.Vector3(-7.2 + t * 4.2, 0.05, -3.4 + Math.sin(t * 3.2) * 0.35));
+      creekPts.push(new THREE.Vector3(-8.2 + t * 7.4, 0, -2.7 + Math.sin(t * 3.2) * 0.45 - t * 1.5));
     }
-    const creek = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(creekPts), 20, 0.11, 6, false),
-      new THREE.MeshStandardMaterial({ color: 0x7eaaa8, roughness: 0.22, metalness: 0.04 }),
-    );
-    stage.root.add(creek);
+    const creekSamples = new THREE.CatmullRomCurve3(creekPts).getPoints(80);
+    const creekDist = (x: number, z: number) => {
+      let d = 99;
+      for (const p of creekSamples) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
+      return d;
+    };
+    const townH = (x: number, z: number) => {
+      const back = z < -3.2 ? Math.pow((-3.2 - z) / 2.8, 1.6) * (0.9 + 0.6 * fbm(x * 0.35, z * 0.4, 3)) : 0;
+      const roll = (fbm(x * 0.4 + 2, z * 0.4, 3) - 0.5) * 0.12 * Math.min(1, Math.abs(z - 1.35) / 1.5);
+      const cd = creekDist(x, z);
+      const carve = cd < 0.55 ? -0.12 * (1 - cd / 0.55) ** 1.5 : 0;
+      return Math.max(-0.12, back + roll + carve);
+    };
 
-    const hillGeo = new THREE.PlaneGeometry(18, 3.4, 30, 8);
-    hillGeo.rotateX(-Math.PI / 2);
-    const hp = hillGeo.attributes.position;
-    for (let i = 0; i < hp.count; i++) {
-      const x = hp.getX(i);
-      const z = hp.getZ(i);
-      const h = Math.exp(-((z + 0.15) ** 2) / 0.9) * (0.85 + 0.5 * Math.sin(x * 0.55) + 0.22 * Math.sin(x * 1.4));
-      hp.setY(i, Math.max(0, h));
+    const groundGeo = new THREE.PlaneGeometry(16, 12, 96, 72);
+    groundGeo.rotateX(-Math.PI / 2);
+    {
+      const p = groundGeo.attributes.position;
+      const cols = new Float32Array(p.count * 3);
+      const a = new THREE.Color(0x92ad6e);
+      const b2 = new THREE.Color(0x7c9a5b);
+      const hill = new THREE.Color(0x86a067);
+      const bank = new THREE.Color(0xb9b088);
+      const c = new THREE.Color();
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        const z = p.getZ(i);
+        const y = townH(x, z);
+        p.setY(i, y);
+        c.copy(a).lerp(b2, fbm(x * 0.5, z * 0.5, 3));
+        if (y > 0.25) c.lerp(hill, Math.min(1, y * 0.6));
+        const cd = creekDist(x, z);
+        if (cd < 0.6) c.lerp(bank, 1 - cd / 0.6);
+        c.multiplyScalar(0.95 + fbm(x * 3, z * 3, 2) * 0.1);
+        cols.set([c.r, c.g, c.b], i * 3);
+      }
+      groundGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      groundGeo.computeVertexNormals();
     }
-    hillGeo.computeVertexNormals();
-    const hills = new THREE.Mesh(hillGeo, matte(0x97a884));
-    hills.position.set(0, 0, -5.15);
-    hills.receiveShadow = true;
-    stage.root.add(hills);
+    const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.receiveShadow = true;
+    stage.root.add(ground);
+    const snowBlanket = new THREE.Mesh(
+      groundGeo,
+      new THREE.MeshStandardMaterial({ color: 0xf3f6f5, roughness: 0.92, transparent: true, opacity: 0.94 }),
+    );
+    snowBlanket.position.y = 0.015;
+    snowBlanket.receiveShadow = true;
+    snowBlanket.visible = false;
+    stage.root.add(snowBlanket);
+
+    const road = new THREE.Mesh(new THREE.BoxGeometry(16, 0.045, 1.25), new THREE.MeshStandardMaterial({ color: 0xd5c6a4, roughness: 0.9 }));
+    road.position.set(0, 0.03, 1.35);
+    road.receiveShadow = true;
+    stage.root.add(road);
+    const lane = new THREE.Group();
+    for (let i = 0; i < 16; i++) {
+      const d = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.01, 0.05), mat(0xf4f0e4, { rough: 0.6 }));
+      d.position.set(-7.6 + i * 1.0, 0.058, 1.35);
+      lane.add(d);
+    }
+    stage.root.add(lane);
+    for (const z of [0.7, 2.0]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(16, 0.06, 0.07), mat(0xc4b99f, { rough: 0.9 }));
+      curb.position.set(0, 0.035, z);
+      stage.root.add(curb);
+    }
+
+    const creekWater = waterMaterial(0x6fa2a4, 2.5, 0.92);
+    const creekRibbon = ribbon(
+      creekPts.map((p) => new THREE.Vector3(p.x, -0.035, p.z)),
+      0.62,
+    );
+    const creek = new THREE.Mesh(creekRibbon.geometry, creekWater.material);
+    creek.receiveShadow = true;
+    stage.root.add(creek);
+    const footbridge = new Builder()
+      .add(new THREE.BoxGeometry(0.42, 0.05, 1.0), mat(0xa4865e), [0, 0.08, 0])
+      .add(new THREE.BoxGeometry(0.03, 0.18, 1.0), mat(0x8a6a45), [0.2, 0.17, 0])
+      .add(new THREE.BoxGeometry(0.03, 0.18, 1.0), mat(0x8a6a45), [-0.2, 0.17, 0])
+      .build();
+    const fbP = creekRibbon.curve.getPoint(0.55);
+    footbridge.position.set(fbP.x, 0, fbP.z);
+    footbridge.rotation.y = Math.atan2(creekRibbon.curve.getTangent(0.55).x, creekRibbon.curve.getTangent(0.55).z) + Math.PI / 2;
+    stage.root.add(footbridge);
+    const reeds = grassTufts([8, 2], 90, 3, 0x87a25a, (x, z) => {
+      const d = creekDist(x - 4.4, z - 3.6);
+      return d < 0.3 || d > 0.6;
+    });
+    reeds.position.set(-4.4, -0.02, -3.6);
+    stage.root.add(reeds);
+
+    const backForest: { x: number; y: number; z: number; s: number }[] = [];
+    for (let i = 0; i < 40; i++) {
+      const x = -7.8 + r() * 15.6;
+      const z = -4.6 - r() * 1.3;
+      backForest.push({ x, y: townH(x, z) - 0.02, z, s: 0.8 + r() * 0.5 });
+    }
+    stage.root.add(forest('conifer', backForest.slice(0, 22), 0));
+    stage.root.add(forest('broad', backForest.slice(22), 2));
+
+    const fields = new THREE.Group();
+    const plot = (x: number, z: number, w: number, d: number, soil: number, crop: number) => {
+      const s = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, d), mat(soil, { rough: 1 }));
+      s.position.set(x, 0.02, z);
+      s.receiveShadow = true;
+      const rows = cropRows(w - 0.16, d - 0.16, crop, Math.round(d * 5), Math.round(w * 6));
+      rows.position.set(x, 0.035, z);
+      fields.add(s, rows);
+    };
+    plot(4.2, -3.6, 2.2, 1.2, 0x9a8a62, 0xc9b25a);
+    plot(6.3, -3.4, 1.6, 1.4, 0x8f8458, 0x6f9a44);
+    plot(-5.6, 3.3, 2.4, 1.3, 0x9a8a62, 0x7fa24a);
+    stage.root.add(fields);
 
     const houses: THREE.Group[] = [];
-    const housePos: [number, number, number, number][] = [
-      [-5.1, -0.9, 0xf3e6cf, 0xa86a48],
-      [-2.5, -2.35, 0xe7d3b4, 0x8f5a42],
-      [0.15, -0.7, 0xf7f1e4, 0xb07a48],
-      [2.7, -2.15, 0xefe2c9, 0x9a6848],
-      [5.05, -0.85, 0xe8d8c0, 0xa86a48],
+    const housePos: [number, number, Parameters<typeof house>[0]][] = [
+      [-5.1, -0.9, { w: 1.35, d: 1.0, wall: 0xf3e6cf, roofColor: 0xa86a48, porch: true }],
+      [-2.5, -2.35, { w: 1.1, d: 0.95, floors: 2, floorH: 0.5, wall: 0xe7d3b4, roofColor: 0x5f6f73, roof: 'hip' }],
+      [0.15, -0.7, { w: 1.3, d: 1.0, wall: 0xf7f1e4, roofColor: 0xb07a48, shutters: 0x7f6a52 }],
+      [2.7, -2.15, { w: 1.2, d: 0.95, wall: 0xefe2c9, roofColor: 0x8f5a42, roof: 'hip', chimney: false }],
+      [5.05, -0.85, { w: 1.15, d: 0.95, floors: 2, floorH: 0.5, wall: 0xe8d8c0, roofColor: 0xa86a48 }],
     ];
     const snowCaps: THREE.Mesh[] = [];
-    housePos.forEach(([x, z, wall, roof], i) => {
-      const h = gableHouse({ w: 1.15 + (i % 2) * 0.2, d: 0.95, wallH: 0.78, wall, roof });
+    housePos.forEach(([x, z, o], i) => {
+      const h = house(o);
       h.position.set(x, 0, z);
       h.rotation.y = i % 2 === 0 ? 0 : 0.08;
       stage.root.add(h);
       houses.push(h);
-      const capMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), matte(0xf4f7f4, { rough: 1 }));
-      capMesh.scale.set(1.15, 0.28, 0.85);
-      capMesh.position.set(x, 1.05, z);
-      capMesh.visible = false;
-      stage.root.add(capMesh);
-      snowCaps.push(capMesh);
+      const s = snowOnRoof(h);
+      if (s) snowCaps.push(s);
     });
-
-    const trees: THREE.Object3D[] = [];
-    const treeSpots: [number, number, 'b' | 'c', number][] = [
-      [-6.2, -2.6, 'c', 1.05],
-      [-4.2, 0.15, 'b', 0.95],
-      [-1.2, -3.4, 'b', 1.1],
-      [1.3, 0.05, 'c', 0.9],
-      [3.8, -3.3, 'b', 1.15],
-      [6.1, -2.4, 'c', 1.0],
-      [-6.4, 2.5, 'b', 1.2],
-      [4.6, 2.7, 'b', 0.85],
-      [-3.6, 2.6, 'c', 0.8],
+    const fences: [number, number, number, number][] = [
+      [-5.1, 0.05, 2.0, 0],
+      [0.15, 0.15, 1.9, 0],
+      [5.05, 0.05, 1.7, 0],
+      [-6.15, -0.45, 1.0, Math.PI / 2],
     ];
-    for (const [x, z, kind, h] of treeSpots) {
-      const t = kind === 'b' ? broadleaf(h, 0x4f7a44) : lowPolyTree(h, 0x3e6844);
-      t.position.set(x, 0, z);
-      stage.root.add(t);
-      trees.push(t);
+    for (const [x, z, len, rot] of fences) {
+      const f = fence(len);
+      f.position.set(x, 0, z);
+      f.rotation.y = rot;
+      stage.root.add(f);
+    }
+    for (let i = 0; i < 4; i++) {
+      const l = lamp(0.8);
+      l.position.set(-5.8 + i * 3.8, 0, 0.62);
+      l.rotation.y = -Math.PI / 2;
+      stage.root.add(l);
+    }
+    for (let i = 0; i < 7; i++) {
+      const rk = rock(0.08 + r() * 0.08, i);
+      const p = creekRibbon.curve.getPoint(0.1 + i * 0.12);
+      rk.position.set(p.x + (r() - 0.5) * 0.9, 0, p.z + (r() - 0.5) * 0.9);
+      stage.root.add(rk);
     }
 
-    const vane = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.7, 6), matte(0x6b6154));
-    pole.position.y = 0.35;
-    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28, 5), matte(0xc2714f));
-    arrow.rotation.z = -Math.PI / 2;
-    arrow.position.set(0.16, 0.72, 0);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.03), matte(0xc2714f));
-    tail.position.set(-0.12, 0.72, 0);
-    vane.add(pole, arrow, tail);
-    vane.position.set(0.15, 1.15, -0.7);
+    const trees: THREE.Object3D[] = [];
+    const treeSpots: [number, number, TreeKind, number][] = [
+      [-6.2, -2.6, 'conifer', 1.25],
+      [-6.7, -2.1, 'conifer', 0.95],
+      [-4.2, 0.15, 'broad', 1.15],
+      [-1.2, -3.4, 'broad', 1.3],
+      [-0.6, -3.7, 'poplar', 1.4],
+      [1.3, 0.05, 'conifer', 1.0],
+      [1.65, -0.25, 'bush', 0.8],
+      [3.8, -3.3, 'broad', 1.35],
+      [6.1, -2.4, 'conifer', 1.15],
+      [6.5, -1.9, 'poplar', 1.3],
+      [-6.4, 2.5, 'broad', 1.35],
+      [4.6, 2.7, 'broad', 1.0],
+      [5.3, 3.0, 'bush', 0.8],
+      [-3.6, 2.6, 'conifer', 0.95],
+      [-1.6, 2.9, 'bush', 0.85],
+      [2.0, 2.6, 'poplar', 1.25],
+      [-3.4, -0.6, 'bush', 0.7],
+      [3.7, -0.2, 'bush', 0.75],
+    ];
+    treeSpots.forEach(([x, z, kind, h], i) => {
+      const t = tree(kind, h, i);
+      t.position.set(x, townH(x, z), z);
+      stage.root.add(t);
+      trees.push(t);
+    });
+
+    const vane = new Builder()
+      .add(new THREE.CylinderGeometry(0.018, 0.024, 0.7, 6), mat(0x5b544a, { rough: 0.5, metal: 0.4 }), [0, 0.35, 0])
+      .add(new THREE.ConeGeometry(0.07, 0.24, 6), mat(0xc2714f, { rough: 0.5, metal: 0.3 }), [0.2, 0.72, 0], [0, 0, -Math.PI / 2])
+      .add(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 5), mat(0x5b544a, { rough: 0.5, metal: 0.4 }), [0, 0.72, 0], [0, 0, Math.PI / 2])
+      .add(new THREE.BoxGeometry(0.16, 0.12, 0.015), mat(0xc2714f, { rough: 0.5, metal: 0.3 }), [-0.2, 0.72, 0])
+      .add(new THREE.SphereGeometry(0.035, 8, 6), mat(0xd9a441, { rough: 0.3, metal: 0.5 }), [0, 0.72, 0])
+      .build();
+    vane.position.set(0.15, (houses[2].userData.roofTop as number) - 0.05, -0.7);
     stage.root.add(vane);
 
-    const linePoleA = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.85, 5), matte(0x6b6154));
-    linePoleA.position.set(-4.5, 0.42, -0.15);
+    const linePole = mat(0x6e5136, { rough: 0.85 });
+    const linePoleA = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.85, 6), linePole);
+    linePoleA.position.set(-4.5, 0.42, 0.4);
+    linePoleA.castShadow = true;
     const linePoleB = linePoleA.clone();
     linePoleB.position.x = -3.55;
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.16), matte(0xf4f0e6));
-    cloth.position.set(-4.02, 0.72, -0.15);
-    stage.root.add(linePoleA, linePoleB, cloth);
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.95, 4), mat(0xe8e2d4));
+    rope.rotation.z = Math.PI / 2;
+    rope.position.set(-4.02, 0.8, 0.4);
+    const cloth = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.7, 0.18, 6, 1).translate(0, -0.09, 0),
+      new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.9, side: THREE.DoubleSide }),
+    );
+    cloth.position.set(-4.02, 0.8, 0.4);
+    cloth.castShadow = true;
+    stage.root.add(linePoleA, linePoleB, rope, cloth);
 
-    const sun = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 14), new THREE.MeshBasicMaterial({ color: 0xf2c56a }));
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), new THREE.MeshBasicMaterial({ color: 0xf6cf74, toneMapped: false }));
     sun.position.set(5.2, 5.6, -3.4);
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.95, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffe3a0, transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }),
+    );
+    sun.add(halo);
     stage.root.add(sun);
 
-    const clouds: THREE.Group[] = [];
-    for (let i = 0; i < 5; i++) {
-      const g = new THREE.Group();
-      for (let k = 0; k < 3; k++) {
-        const puff = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(0.42 + k * 0.12, 1),
-          matte(0xf7f4ec, { opacity: 0.94, rough: 1 }),
-        );
-        puff.position.set(k * 0.5 - 0.45, Math.sin(k) * 0.1, (k % 2) * 0.12);
-        g.add(puff);
-      }
-      g.position.set(-6.5 + i * 3.1, 4.6 + (i % 2) * 0.35, -2.2 + (i % 3) * 0.8);
+    const clouds: THREE.Mesh[] = [];
+    for (let i = 0; i < 6; i++) {
+      const g = cloudModel(i * 3 + 1, 1);
+      g.position.set(-7 + i * 2.8, 4.6 + (i % 2) * 0.35, -2.4 + (i % 3) * 0.9);
+      g.rotation.y = (i % 3) * 0.4;
       stage.root.add(g);
       clouds.push(g);
     }
+    const cloudBright = new THREE.Color(0xffffff);
+    const cloudDark = new THREE.Color(0x9aa5a8);
+
+    const puddles = new THREE.Group();
+    const puddleW = waterMaterial(0x8fa9ab, 1, 0.75);
+    for (const [x, z, s] of [
+      [-2.2, 1.1, 0.4],
+      [1.6, 1.6, 0.3],
+      [3.9, 1.2, 0.36],
+      [-0.6, -1.6, 0.32],
+    ]) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(s, 16), puddleW.material);
+      m.rotation.x = -Math.PI / 2;
+      m.scale.set(1.4, 1, 1);
+      m.position.set(x, 0.06, z);
+      puddles.add(m);
+    }
+    puddles.visible = false;
+    stage.root.add(puddles);
 
     const rainCount = 650;
-    const rainPos = new Float32Array(rainCount * 3);
+    const rainPos = new Float32Array(rainCount * 6);
     for (let i = 0; i < rainCount; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * 16;
-      rainPos[i * 3 + 1] = Math.random() * 6.5;
-      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 12;
+      const x = (Math.random() - 0.5) * 16;
+      const y = Math.random() * 6.5;
+      const z = (Math.random() - 0.5) * 12;
+      rainPos.set([x, y, z, x, y + 0.22, z], i * 6);
     }
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-    const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0x8fb8bc, size: 0.07, transparent: true, opacity: 0.8 }));
+    const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0x7fa6ad, transparent: true, opacity: 0.6 }));
     rain.visible = false;
     stage.root.add(rain);
 
@@ -270,22 +398,29 @@ export const ch4_1: Section = {
       const cover = Math.min(1, cloud / 10 * 0.75 + (precip / 10) * 0.45);
       rain.visible = raining;
       snow.visible = snowing;
-      rainGeo.setDrawRange(0, Math.floor((precip / 10) * rainCount));
+      rainGeo.setDrawRange(0, Math.floor((precip / 10) * rainCount) * 2);
       snowGeo.setDrawRange(0, Math.floor((precip / 10) * snowCount));
-      (rain.material as THREE.PointsMaterial).size = 0.05 + Math.min(precip, 8) * 0.008;
+      (rain.material as THREE.LineBasicMaterial).opacity = 0.35 + Math.min(precip, 8) * 0.06;
       sun.visible = cover < 0.72 && precip < 3;
+      const grey = Math.min(1, Math.max(0, (cloud - 4) / 6) * 0.6 + (precip > 0 ? 0.35 : 0));
       clouds.forEach((g, i) => {
         g.visible = cloud >= 1;
-        g.scale.setScalar(0.45 + cloud * 0.08 + (precip > 0 ? 0.15 : 0));
+        g.scale.set(0.5 + cloud * 0.085 + (precip > 0 ? 0.15 : 0), 0.5 + cloud * 0.065 + (precip > 0 ? 0.2 : 0), 0.55 + cloud * 0.08);
         g.position.y = 4.8 - cover * 0.7 + (i % 2) * 0.2;
+        (g.material as THREE.MeshStandardMaterial).color.copy(cloudBright).lerp(cloudDark, grey);
       });
-      snowCaps.forEach((m) => (m.visible = snowing || temp < -1));
-      groundMat.color.set(snowing || temp < -1 ? 0xe7eeea : raining ? 0x9aab84 : 0xffffff);
-      road.material instanceof THREE.MeshStandardMaterial && road.material.color.set(raining ? 0xc4b496 : snowing ? 0xe4e8e4 : 0xd5c6a4);
-      key.intensity = 2.15 * (1 - cover * 0.72);
-      key.color.set(temp < 0 ? 0xd5e2ee : 0xfff1d4);
+      const white = snowing || temp < -1;
+      snowCaps.forEach((m) => (m.visible = white));
+      snowBlanket.visible = white;
+      puddles.visible = raining && precip >= 3;
+      groundMat.color.set(raining ? 0xc7cfbf : 0xffffff);
+      (road.material as THREE.MeshStandardMaterial).color.set(raining ? 0xb5a78c : white ? 0xe4e8e4 : 0xd5c6a4);
+      (road.material as THREE.MeshStandardMaterial).roughness = raining ? 0.45 : 0.9;
+      key.intensity = 2.5 * (1 - cover * 0.72);
+      key.color.set(temp < 0 ? 0xd5e2ee : 0xffeccc);
+      stage.scene.environmentIntensity = 0.42 * (1 - cover * 0.35);
       if (hemi) {
-        hemi.intensity = 1.05 * (1 - cover * 0.28);
+        hemi.intensity = 0.95 * (1 - cover * 0.28);
         hemi.color.set(raining || cover > 0.7 ? 0xc9d4d2 : 0xfff4e2);
         hemi.groundColor.set(snowing ? 0xd5ddd8 : 0x8a7d64);
       }
@@ -340,7 +475,27 @@ export const ch4_1: Section = {
         }
         attr.needsUpdate = true;
       };
-      if (rain.visible) fall(rainGeo, rainGeo.drawRange.count, 2.4 + precip * 0.28);
+      creekWater.update(dt, [0.05 + wind * 0.004, 0.01]);
+      puddleW.update(dt, [0.004 * wind, 0.003]);
+      if (rain.visible) {
+        const attr = rainGeo.attributes.position as THREE.BufferAttribute;
+        const speed = 2.4 + precip * 0.28;
+        const len = 0.18 + precip * 0.02;
+        for (let i = 0; i < rainGeo.drawRange.count / 2; i++) {
+          const k = i * 2;
+          let x = attr.getX(k) + wx * dt;
+          let y = attr.getY(k) - speed * dt;
+          let z = attr.getZ(k) + wz * dt * 0.6;
+          if (y < 0) y = 6.2;
+          if (x > 8.2) x = -8.2;
+          if (x < -8.2) x = 8.2;
+          if (z > 6) z = -6;
+          if (z < -6) z = 6;
+          attr.setXYZ(k, x, y, z);
+          attr.setXYZ(k + 1, x - wx * 0.06, y + len, z - wz * 0.04);
+        }
+        attr.needsUpdate = true;
+      }
       if (snow.visible) fall(snowGeo, snowGeo.drawRange.count, 0.7 + precip * 0.08);
     });
 
