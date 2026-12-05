@@ -29,7 +29,7 @@ export type Section = {
   figure?: FigureRef;
   extend: string[];
   hint?: string;
-  build: (stage: HTMLElement, deck: HTMLElement) => void | (() => void);
+  build: (stage: HTMLElement, deck: HTMLElement, side?: HTMLElement) => void | (() => void);
 };
 
 export type Chapter = {

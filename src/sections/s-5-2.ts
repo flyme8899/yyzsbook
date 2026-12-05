@@ -22,8 +22,8 @@ import {
 } from '../core/models';
 import { createStage, matte, textSprite } from '../core/threeKit';
 import type { Section } from '../data/types';
-import { note, readout, segmented, slider } from '../ui/kit';
-import { caption, cleanup, pick } from './helpers';
+import { note, readout, segmented, slider, taskList } from '../ui/kit';
+import { caption, cleanup, hoverable, pick, ripple } from './helpers';
 
 function smooth(x: number, a: number, b: number) {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1)));
@@ -140,7 +140,20 @@ export const ch5_2: Section = {
   figure: { slot: 'ch5-2/village-city', page: 99, caption: '乡村景观与城镇景观对比' },
   extend: ['我国常住人口城镇化率 2023 年约 66%，不同地区差异较大（更新数据，非课本原文）。'],
   hint: '让学生对比两张照片里的「房子高度、道路密度、土地利用」，再归纳乡村与城镇的差别。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      urban: (_: boolean) => {},
+      site: (_: boolean) => {},
+      flow: (_: boolean) => {},
+    };
+    const modeSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '把城镇用地比例从 0 拖到 100%，看景观怎样变化', done: (f) => (done.urban = f) },
+        { text: '点甲、乙、丙三处选址，比较各自的利弊', done: (f) => (done.site = f) },
+        { text: '打开城乡联系，看人流物流往哪个方向', done: (f) => (done.flow = f) },
+      ]);
+    }
     const stage = createStage(stageHost, { fov: 36, dist: 18, minDist: 10, maxDist: 36, autoRotate: 0, rich: true });
     stage.rig.pitch = 0.56;
     stage.rig.yaw = 0.48;
@@ -405,6 +418,7 @@ export const ch5_2: Section = {
     truck.position.set(0, 0.06, 0.55);
     stage.root.add(truck);
 
+    const siteSeen = new Set<string>();
     const sites = [
       { name: '甲地', x: -1.6, z: 2.35, y: 0, pros: '靠近河流，取水方便，地形平坦', cons: '离河太近，洪水期有被淹的风险' },
       { name: '乙地', x: 2.5, z: 0.55, y: 0, pros: '紧邻道路，交通便利，便于运输', cons: '占用耕地，噪声和尾气影响较大' },
@@ -546,12 +560,20 @@ export const ch5_2: Section = {
       if (!keyName) return;
       const s = sites.find((x) => x.name === keyName);
       if (!s) return;
+      ripple(stageHost, ev);
+      siteSeen.add(s.name);
+      if (siteSeen.size >= 2) done.site(true);
       info.set('a', s.name);
       info.set('b', s.pros);
       info.set('c', s.cons);
       cap.set(`${s.name}：优点是${s.pros}；不足是${s.cons}。`);
     };
     stage.canvas.addEventListener('pointerup', onTap);
+    const offHover = hoverable(stage, pickables, (name) => {
+      if (!name || mode !== 'site') return;
+      const s = sites.find((x) => x.name === name);
+      if (s) cap.set(`${s.name}：点一下比较它的优点和不足`);
+    });
 
     const modeRow = el('div');
     deck.appendChild(modeRow);
@@ -566,6 +588,7 @@ export const ch5_2: Section = {
       format: (v) => `${v}%`,
       onInput: (v) => {
         if (mode !== 'land') return;
+        if (v >= 90) done.urban(true);
         paintUrban(v / 100);
         describe(v / 100);
         bV.classList.toggle('on', v < 8);
@@ -608,6 +631,8 @@ export const ch5_2: Section = {
       value: 'land',
       onChange: (v) => {
         mode = v as typeof mode;
+        modeSeen.add(v);
+        if (modeSeen.size >= 3) done.flow(true);
         siteGroup.visible = v === 'site';
         flows.visible = v === 'flow';
         paintUrban(mode === 'land' ? urban : mode === 'flow' ? 1 : 0);
@@ -647,6 +672,6 @@ export const ch5_2: Section = {
       }
     });
 
-    return cleanup(() => stage.canvas.removeEventListener('pointerup', onTap), () => stage.dispose());
+    return cleanup(() => stage.canvas.removeEventListener('pointerup', onTap), offHover, () => stage.dispose());
   },
 };

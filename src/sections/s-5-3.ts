@@ -2,7 +2,7 @@ import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, drawGraticule, drawLand, equirect, roundRectPath } from '../core/canvasKit';
 import type { Section } from '../data/types';
-import { chips, note, segmented } from '../ui/kit';
+import { chips, note, segmented, taskList } from '../ui/kit';
 import { caption, cleanup, setFont, toast } from './helpers';
 
 const LANGS = [
@@ -82,11 +82,23 @@ export const ch5_3: Section = {
     '语言会消失：据联合国教科文组织统计，世界上约有 40% 的语言面临消失风险，保护语言多样性也是保护文化。',
   ],
   hint: '先问学生「你会说几种语言／方言」，再引出语言分布；讲宗教时只作客观介绍，不比较高低。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      lang: (_: boolean) => {},
+      religion: (_: boolean) => {},
+    };
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '六种工作语言都点一遍，说出哪种使用人数最多', done: (f) => (done.lang = f) },
+        { text: '把宗教图层逐个打开，看清各自的分布', done: (f) => (done.religion = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = caption(stageHost, '点一种语言，看它主要分布在哪里。');
     let mode: 'lang' | 'religion' = 'lang';
     let langIndex = 0;
+    const langSeen = new Set<number>();
+    const relSeen = new Set<number>();
     const religionOn = [true, true, false, false];
 
     const mapBox = () => {
@@ -162,6 +174,8 @@ export const ch5_3: Section = {
             on: i === langIndex,
             onClick: () => {
               langIndex = i;
+              langSeen.add(i);
+              if (langSeen.size >= 6) done.lang(true);
               renderDeck();
               draw();
               toast(stageHost, `${l.name}：${l.speakers}`, 1800);
@@ -186,6 +200,8 @@ export const ch5_3: Section = {
             on: religionOn[i],
             onClick: () => {
               religionOn[i] = !religionOn[i];
+              relSeen.add(i);
+              if (relSeen.size >= 3) done.religion(true);
               renderDeck();
               draw();
             },

@@ -3,8 +3,8 @@ import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createStage, matte, textSprite } from '../core/threeKit';
 import type { Section } from '../data/types';
-import { chips, note, readout, slider } from '../ui/kit';
-import { caption, cleanup, pick } from './helpers';
+import { chips, note, readout, slider, taskList } from '../ui/kit';
+import { caption, cleanup, hoverable, pick, ripple } from './helpers';
 
 const SIZE = 60;
 const GRID = 96;
@@ -76,7 +76,19 @@ export const ch2_2: Section = {
     '手机里的等高线图层可以叠加在卫星影像上，登山前查看能帮助判断坡度和路线。',
   ],
   hint: '先让学生用手指「灌水」：水位每升高一层，水面与山坡的交线就是一条等高线。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      parts: (_: boolean) => {},
+      flood: (_: boolean) => {},
+      profile: (_: boolean) => {},
+    };
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '点出山峰、山脊、山谷、鞍部、陡崖', done: (f) => (done.parts = f) },
+        { text: '把水位调到 200 米以上，看哪里先被淹', done: (f) => (done.flood = f) },
+        { text: '拖动剖面线，读出沿途最高与最低处', done: (f) => (done.profile = f) },
+      ]);
+    }
     const stage = createStage(stageHost, { fov: 40, dist: 86, minDist: 46, maxDist: 130, autoRotate: 0 });
     stage.rig.pitch = 0.62;
     const cap = caption(stageHost, '拖动地形，滑动水位：水面与山坡的交线，就是一条等高线。');
@@ -296,6 +308,7 @@ export const ch2_2: Section = {
       format: (v) => `${v} m`,
       onInput: (v) => {
         level = v;
+        if (v >= 200) done.flood(true);
         updateWater(v);
         cap.set(v <= 0 ? '拖动地形，滑动水位：水面与山坡的交线，就是一条等高线。' : `水位 ${v} 米时，水面与山坡的交线就是海拔 ${v} 米的等高线；水下的等高线一层层套在一起。`);
         drawProfile();
@@ -312,6 +325,7 @@ export const ch2_2: Section = {
       format: (v) => `${v}°`,
       onInput: (v) => {
         profileAngle = v;
+        if (Math.abs(v - 20) >= 30) done.profile(true);
         updateProfile();
       },
     });
@@ -336,13 +350,20 @@ export const ch2_2: Section = {
     const onTap = (ev: PointerEvent) => {
       const name = pick(stage, ev, pickables);
       if (!name) return;
+      ripple(stageHost, ev);
       const f = FEATURES.find((x) => x.name === name);
       if (f) {
         info.set('f', `${f.name}：${f.text}`);
         cap.set(`${f.name}：${f.text}`);
+        done.parts(true);
       }
     };
     stage.canvas.addEventListener('pointerup', onTap);
+    const offHover = hoverable(stage, pickables, (name) => {
+      if (!name) return;
+      const f = FEATURES.find((x) => x.name === name);
+      if (f) cap.set(`${f.name}：点一下看它在地形图上的特征`);
+    });
 
     // 拖动剖面线中心
     let dragging = false;

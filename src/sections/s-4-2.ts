@@ -2,7 +2,7 @@ import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, drawGraticule, drawLand, equirect, roundRectPath } from '../core/canvasKit';
 import type { Section } from '../data/types';
-import { note, readout, segmented, slider } from '../ui/kit';
+import { note, readout, segmented, slider, taskList } from '../ui/kit';
 import { caption, cleanup, setFont, toast } from './helpers';
 
 const CITIES = [
@@ -52,7 +52,20 @@ export const ch4_2: Section = {
     '气温垂直递减率约 0.6℃/100 米是平均值，实际会随天气和湿度变化。',
   ],
   hint: '让学生先读「哪个月最热、哪个月最冷」，再算年较差，比直接讲定义更清楚。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      month: (_: boolean) => {},
+      city: (_: boolean) => {},
+      mountain: (_: boolean) => {},
+    };
+    const modeSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '把月份从 1 月拖到 7 月，看等温线怎样移动', done: (f) => (done.month = f) },
+        { text: '点两座城市，比较同一个月的气温差', done: (f) => (done.city = f) },
+        { text: '把海拔拉到 3000 米，算出气温降了多少', done: (f) => (done.mountain = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = caption(stageHost, '拖动月份滑条，看世界气温的分布怎样随季节变化。');
     let mode: 'map' | 'curve' | 'mountain' = 'map';
@@ -341,8 +354,16 @@ export const ch4_2: Section = {
           step: 1,
           value: month,
           format: (v) => `${v} 月`,
+          play: { speed: 1.6, loop: true },
+          ticks: [
+            { v: 1, label: '1 月' },
+            { v: 4, label: '4 月' },
+            { v: 7, label: '7 月' },
+            { v: 10, label: '10 月' },
+          ],
           onInput: (v) => {
             month = v;
+            if (v >= 7) done.month(true);
             draw();
           },
         });
@@ -371,6 +392,7 @@ export const ch4_2: Section = {
           format: (v) => `${v} m`,
           onInput: (v) => {
             mountainH = v;
+            if (v >= 3000) done.mountain(true);
             drawMountain();
           },
         });
@@ -391,6 +413,8 @@ export const ch4_2: Section = {
       ],
       value: 'map',
       onChange: (v) => {
+        modeSeen.add(v);
+        if (modeSeen.size >= 3) done.city(true);
         mode = v as typeof mode;
         renderDeck();
         draw();

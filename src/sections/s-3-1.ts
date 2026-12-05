@@ -6,7 +6,7 @@ import { createStage, globeMesh, textSprite } from '../core/threeKit';
 import { LAND } from '../data/world';
 import { CONTINENTS, OCEANS, continentAt, inPolygon, oceanAt, type Continent } from '../data/continents';
 import type { Section } from '../data/types';
-import { note, readout, segmented } from '../ui/kit';
+import { note, readout, segmented, taskList } from '../ui/kit';
 import { caption, cleanup, toast } from './helpers';
 
 type Showing = 'both' | 'land' | 'ocean';
@@ -109,7 +109,21 @@ export const ch3_1: Section = {
     '人们把地球称为「蓝色星球」，因为从太空看，海洋占了大部分面积；海水约占总水量的 96.5%。',
   ],
   hint: '先让学生在世界地图上用手指「摸」一遍海岸线，再问「哪块陆地最大、哪片海洋最深」，比背名称有效。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      cont: (_: boolean) => {},
+      ocean: (_: boolean) => {},
+      puzzle: (_: boolean) => {},
+    };
+    const contSeen = new Set<string>();
+    const oceanSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '在地球上点出三个大洲，读出它们的面积和排名', done: (f) => (done.cont = f) },
+        { text: '找到两个大洋，说出哪个最大', done: (f) => (done.ocean = f) },
+        { text: '把三个以上大洲拖回正确位置', done: (f) => (done.puzzle = f) },
+      ]);
+    }
     // 3D 地球
     const threeHost = el('div', { class: 'substage' });
     stageHost.appendChild(threeHost);
@@ -156,6 +170,8 @@ export const ch3_1: Section = {
       while (lon > 180) lon -= 360;
       const cont = continentAt(lon, lat);
       if (cont) {
+        contSeen.add(cont.id);
+        if (contSeen.size >= 3) done.cont(true);
         selected = cont;
         applyTex();
         info.set('name', cont.name);
@@ -168,6 +184,8 @@ export const ch3_1: Section = {
         applyTex();
         if (oc) {
           const o = OCEANS.find((x) => x.name === oc)!;
+          oceanSeen.add(o.name);
+          if (oceanSeen.size >= 2) done.ocean(true);
           info.set('name', o.name);
           info.set('type', '大洋');
           info.set('data', `第 ${o.rank} 大`);
@@ -371,6 +389,7 @@ export const ch3_1: Section = {
       const inside = x > map.x && x < map.x + map.w && y > map.y && y < map.y + map.h;
       if (inside && Math.hypot(x - tx, y - ty) < 55) {
         placed.add(dragId);
+        if (placed.size >= 3) done.puzzle(true);
         if (placed.size === CONTINENTS.length) {
           finished = true;
           puzzleCap.textContent = '七大洲都归位了！现在点图上任意位置，读出大洲或大洋的名称。';

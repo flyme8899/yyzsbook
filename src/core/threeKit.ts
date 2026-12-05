@@ -18,18 +18,64 @@ export type Stage = {
 
 class Rig {
   yaw = 0.6;
-  pitch = 0.32;
-  dist = 7;
+  private _pitch = 0.32;
+  private _dist = 7;
+  private _target = new THREE.Vector3(0, 0, 0);
+  private pitchGoal = 0.32;
+  private distGoal = 7;
+  private targetGoal = new THREE.Vector3(0, 0, 0);
+  /** 首帧之前赋值直接生效，之后的赋值平滑过渡 */
+  private started = false;
   minDist = 2.2;
   maxDist = 24;
-  target = new THREE.Vector3(0, 0, 0);
   autoRotate = 0;
   enabled = true;
+  /** 相机缓动快慢：越大越跟手 */
+  ease = 7;
   private vy = 0;
   private vp = 0;
   private pointers = new Map<number, { x: number; y: number }>();
   private pinchStart = 0;
   private distStart = 0;
+
+  get pitch() {
+    return this._pitch;
+  }
+  set pitch(v: number) {
+    this.pitchGoal = clamp(v, -1.25, 1.25);
+    if (!this.started) this._pitch = this.pitchGoal;
+  }
+  get dist() {
+    return this._dist;
+  }
+  set dist(v: number) {
+    this.distGoal = clamp(v, this.minDist, this.maxDist);
+    if (!this.started) this._dist = this.distGoal;
+  }
+  get target() {
+    return this._target;
+  }
+  set target(v: THREE.Vector3) {
+    this.targetGoal.copy(v);
+    if (!this.started) this._target.copy(v);
+  }
+
+  /** 立即到位（切换场景、重置时用） */
+  snap() {
+    this._dist = this.distGoal = clamp(this.distGoal, this.minDist, this.maxDist);
+    this._pitch = this.pitchGoal;
+    this._target.copy(this.targetGoal);
+    this.vy = 0;
+    this.vp = 0;
+  }
+
+  /** 一次性把镜头移到指定机位 */
+  flyTo(o: { yaw?: number; pitch?: number; dist?: number; target?: THREE.Vector3 }) {
+    if (o.yaw !== undefined) this.yaw = o.yaw;
+    if (o.pitch !== undefined) this.pitch = o.pitch;
+    if (o.dist !== undefined) this.dist = o.dist;
+    if (o.target) this.target = o.target;
+  }
 
   constructor(
     private camera: THREE.PerspectiveCamera,
@@ -50,7 +96,7 @@ class Rig {
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
       this.pinchStart = Math.hypot(a.x - b.x, a.y - b.y);
-      this.distStart = this.dist;
+      this.distStart = this.distGoal;
     }
     this.vy = 0;
     this.vp = 0;
@@ -71,7 +117,7 @@ class Rig {
       const [a, b] = [...this.pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       if (this.pinchStart > 0) {
-        this.dist = clamp((this.distStart * this.pinchStart) / Math.max(d, 1), this.minDist, this.maxDist);
+        this.distGoal = clamp((this.distStart * this.pinchStart) / Math.max(d, 1), this.minDist, this.maxDist);
       }
     }
   };
@@ -84,25 +130,31 @@ class Rig {
   private wheel = (e: WheelEvent) => {
     if (!this.enabled) return;
     e.preventDefault();
-    this.dist = clamp(this.dist * Math.exp(e.deltaY * 0.0012), this.minDist, this.maxDist);
+    this.distGoal = clamp(this.distGoal * Math.exp(e.deltaY * 0.0012), this.minDist, this.maxDist);
   };
 
   update(dt: number, elapsed: number) {
+    this.started = true;
     if (this.autoRotate && this.pointers.size === 0) this.yaw += this.autoRotate * dt;
     if (this.pointers.size === 0) {
       this.yaw += this.vy;
-      this.pitch = clamp(this.pitch + this.vp, -1.25, 1.25);
+      this.pitchGoal = clamp(this.pitchGoal + this.vp, -1.25, 1.25);
       this.vy *= 0.92;
       this.vp *= 0.92;
     }
-    const p = this.pitch;
-    const d = this.dist;
+    // 视距 / 俯仰 / 焦点平滑趋近目标值，切换模式时镜头是「滑」过去而不是跳变
+    const k = 1 - Math.exp(-this.ease * dt);
+    this._dist += (clamp(this.distGoal, this.minDist, this.maxDist) - this._dist) * k;
+    this._pitch += (this.pitchGoal - this._pitch) * k;
+    this._target.lerp(this.targetGoal, k);
+    const p = this._pitch;
+    const d = this._dist;
     this.camera.position.set(
-      Math.sin(this.yaw) * Math.cos(p) * d + this.target.x,
-      Math.sin(p) * d + this.target.y,
-      Math.cos(this.yaw) * Math.cos(p) * d + this.target.z,
+      Math.sin(this.yaw) * Math.cos(p) * d + this._target.x,
+      Math.sin(p) * d + this._target.y,
+      Math.cos(this.yaw) * Math.cos(p) * d + this._target.z,
     );
-    this.camera.lookAt(this.target);
+    this.camera.lookAt(this._target);
   }
 
   dispose() {

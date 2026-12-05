@@ -4,7 +4,7 @@ import { C } from '../core/palette';
 import { circleAtLat, createStage, globeMesh, latLonToVec3, matte, textSprite } from '../core/threeKit';
 import { globeTexture } from '../core/textures';
 import type { Section } from '../data/types';
-import { note, readout, segmented, slider } from '../ui/kit';
+import { note, readout, segmented, slider, taskList } from '../ui/kit';
 import { caption, cleanup } from './helpers';
 
 const CITIES = [
@@ -56,7 +56,19 @@ export const ch1_3: Section = {
     '由于地轴倾斜，南北极圈内会出现极昼和极夜；我国南极科考站所在的南极圈以南地区，夏季可看到极昼。',
   ],
   hint: '讲昼夜时，把灯放在教室一侧、让学生转动地球仪，比只看图更容易理解「太阳只照亮一半」。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      hour: (_: boolean) => {},
+      season: (_: boolean) => {},
+      zones: (_: boolean) => {},
+    };
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '把时间从 0 时拖到 24 时，看昼与夜怎样交替', done: (f) => (done.hour = f) },
+        { text: '切换四个节气，比较北京昼长的变化', done: (f) => (done.season = f) },
+        { text: '打开五带，找出我国大部分地区在哪一带', done: (f) => (done.zones = f) },
+      ]);
+    }
     const stage = createStage(stageHost, { fov: 38, dist: 8.8, minDist: 4, maxDist: 16 });
     stage.rig.pitch = 0.16;
     const cap = caption(stageHost, '拖动地球：太阳只能照亮一半，另一半是黑夜。');
@@ -205,8 +217,17 @@ export const ch1_3: Section = {
         step: 0.25,
         value: hour,
         format: (v) => fmtHour(v),
+        play: { speed: 2.2, loop: false },
+        ticks: [
+          { v: 0, label: '0 时' },
+          { v: 6, label: '6 时' },
+          { v: 12, label: '12 时' },
+          { v: 18, label: '18 时' },
+          { v: 24, label: '24 时' },
+        ],
         onInput: (v) => {
           hour = v;
+          if (v >= 21) done.hour(true);
           updateDay();
         },
       });
@@ -250,6 +271,7 @@ export const ch1_3: Section = {
       const zoneRow = el('div', { class: 'chip-row' });
       const zb = el('button', { class: 'chip', type: 'button', text: '显示五带' });
       zb.addEventListener('click', () => {
+        if (!zones.visible) done.zones(true);
         zones.visible = !zones.visible;
         zb.classList.toggle('on', zones.visible);
         cap.set(zones.visible ? '五带以回归线和极圈为界；我国大部分地区位于北温带。' : '切换节气，观察太阳直射点和昼夜长短的变化。');
@@ -260,7 +282,10 @@ export const ch1_3: Section = {
       setSeason('xiazhi');
     }
 
+    const seasonSeen = new Set<string>();
     function setSeason(v: string) {
+      seasonSeen.add(v);
+      if (seasonSeen.size >= 3) done.season(true);
       const s = SEASONS.find((x) => x.v === v) ?? SEASONS[1];
       const a = (s.a * Math.PI) / 180;
       earthPivot.position.set(Math.cos(a) * orbitR, 0, Math.sin(a) * orbitR);

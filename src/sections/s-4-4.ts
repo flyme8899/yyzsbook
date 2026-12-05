@@ -1,7 +1,7 @@
 import { el } from '../core/dom';
 import { createCanvas, drawGraticule, drawLand, equirect, roundRectPath } from '../core/canvasKit';
 import type { Section } from '../data/types';
-import { note, readout, segmented, slider } from '../ui/kit';
+import { note, readout, segmented, slider, taskList } from '../ui/kit';
 import {
   CLIMATES,
   CLIMATE_ANCHORS,
@@ -47,7 +47,20 @@ export const ch4_4: Section = {
     '柯本气候分类是更细的气候分类方法，中学教材使用的是简化后的类型；不同资料对同一边界的划分可能略有差异。',
   ],
   hint: '判读气候图有顺序：先看最热月、最冷月定温度带，再看降水季节分配定类型。',
-  build(stageHost, deck) {
+  build(stageHost, deck, side) {
+    const done = {
+      type: (_: boolean) => {},
+      month: (_: boolean) => {},
+      quiz: (_: boolean) => {},
+    };
+    const modeSeen = new Set<string>();
+    if (side) {
+      taskList(side, '探究任务', [
+        { text: '在分布图上点出三种气候，读出它们的特征', done: (f) => (done.type = f) },
+        { text: '把月份拖过全年，看气温曲线和降水柱怎样变', done: (f) => (done.month = f) },
+        { text: '「看图猜气候」答对三题', done: (f) => (done.quiz = f) },
+      ]);
+    }
     const c = createCanvas(stageHost);
     const cap = caption(stageHost, '点一种气候：先看最冷月、最热月，再看降水集中在哪一季。');
     let mode: 'map' | 'quiz' = 'map';
@@ -286,6 +299,7 @@ export const ch4_4: Section = {
       value: month,
       format: (v) => `${v} 月`,
       onInput: (v) => {
+        if (v >= 11) done.month(true);
         month = v;
         draw();
       },
@@ -319,7 +333,10 @@ export const ch4_4: Section = {
           if (!quiz || quiz.picked) return;
           quiz.picked = o.id;
           score.total++;
-          if (o.id === quiz.answer.id) score.right++;
+          if (o.id === quiz.answer.id) {
+            score.right++;
+            if (score.right >= 3) done.quiz(true);
+          }
           draw();
           quizDeck();
         });
@@ -346,6 +363,8 @@ export const ch4_4: Section = {
       ],
       value: 'map',
       onChange: (v) => {
+        modeSeen.add(v);
+        if (modeSeen.size >= 3) done.type(true);
         mode = v as typeof mode;
         if (mode === 'quiz' && !quiz) newQuiz();
         showMapControls(mode === 'map');
