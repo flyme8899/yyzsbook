@@ -1,47 +1,54 @@
 import './styles/base.css';
+import './styles/shell.css';
 import { el } from './core/dom';
 import { CHAPTERS } from './data/book';
 import { SECTIONS, SECTION_MAP } from './sections';
 import { aboutView } from './ui/about';
 import { coverView } from './ui/cover';
-import { historyLessonView, historyOutlineView } from './ui/historyBook';
 import { sectionView } from './ui/sectionView';
-import { shelfView } from './ui/shelf';
 import { tocView } from './ui/toc';
+import { deskView } from './shell/desk';
+import { bookView } from './shell/book';
+import { leafView, loadProgress } from './shell/leaf';
+import { overviewView } from './shell/overview';
 
 const app = document.getElementById('app')!;
 
 const order: string[] = [];
 for (const ch of CHAPTERS) for (const sid of ch.sections) order.push(sid);
 
+const spreads = order
+  .map((sid) => {
+    const sec = SECTION_MAP.get(sid);
+    if (!sec) return null;
+    const ch = CHAPTERS.find((c) => c.sections.includes(sid)) ?? CHAPTERS[0];
+    return { sec, ch };
+  })
+  .filter((x): x is NonNullable<typeof x> => !!x);
+
 let disposeCurrent: (() => void) | null = null;
 let activeId = '';
-type Layer = 'shelf' | 'geo' | 'hist';
-let layer: Layer = 'shelf';
+let lastBookIndex = 0;
 
-const brandTitle = el('span', { class: 'brand-title', text: '选择教材' });
-const brandSub = el('span', { class: 'brand-sub', text: '教学演示 · 配套学习' });
 const brand = el(
   'button',
-  { class: 'brand', type: 'button' },
+  { class: 'brand', type: 'button', onclick: () => go('#/') },
   el('span', { class: 'brand-mark' }),
-  el('span', { class: 'brand-text' }, brandTitle, brandSub),
+  el(
+    'span',
+    { class: 'brand-text' },
+    el('span', { class: 'brand-title', text: '课堂地理小册' }),
+    el('span', { class: 'brand-sub', text: '人教版《地理》七上 · 2024 秋 · 教学演示' }),
+  ),
 );
 
 const counter = el('span', { class: 'counter', text: '' });
 const btnPrev = el('button', { class: 'icon-btn', type: 'button', title: '上一节（←）', 'aria-label': '上一节' }, el('span', { class: 'k', text: '←' }), el('span', { class: 'label', text: '上一节' }));
-const btnNext = el('button', { class: 'icon-btn', type: 'button', title: '下一节（→）', 'aria-label': '下一节' }, el('span', { class: 'label', text: '下一节' }), el('span', { class: 'k', text: '→' }));
+const btnNext = el('button', { class: 'icon-btn', type: 'button', title: '下一节（→）', 'aria-label': '下一节' }, el('span', { class: 'k', text: '→' }), el('span', { class: 'label', text: '下一节' }));
 const btnToc = el('button', { class: 'icon-btn', type: 'button', title: '全书目录', 'aria-label': '全书目录' }, el('span', { class: 'k', text: '☰' }), el('span', { class: 'label', text: '目录' }));
 const btnAbout = el('button', { class: 'icon-btn', type: 'button', title: '关于与声明' }, el('span', { class: 'k', text: 'ⓘ' }), el('span', { class: 'label', text: '关于' }));
-const btnBooks = el(
-  'button',
-  { class: 'icon-btn nav-books', type: 'button', title: '选择教材', 'aria-label': '选择教材' },
-  el('span', { class: 'k', text: '册' }),
-  el('span', { class: 'label', text: '教材' }),
-);
 
-const topActions = el('div', { class: 'top-actions' }, btnBooks, counter, btnToc, btnPrev, btnNext, btnAbout);
-const topbar = el('header', { class: 'topbar' }, brand, topActions);
+const topbar = el('header', { class: 'topbar' }, brand, el('span', { class: 'top-spacer' }), counter, btnToc, btnPrev, btnNext, btnAbout);
 
 const main = el('main', { style: { flex: '1', minHeight: '0', display: 'flex', flexDirection: 'column' } });
 
@@ -103,15 +110,10 @@ function closeDrawer() {
 
 btnToc.addEventListener('click', openDrawer);
 btnAbout.addEventListener('click', () => go('#/about'));
-btnBooks.addEventListener('click', () => go('#/'));
 btnPrev.addEventListener('click', () => step(-1));
 btnNext.addEventListener('click', () => step(1));
-brand.addEventListener('click', () => {
-  go(layer === 'geo' ? '#/geo' : layer === 'hist' ? '#/hist' : '#/');
-});
 
 function step(dir: number) {
-  if (layer !== 'geo') return;
   const i = order.indexOf(activeId);
   if (i < 0) return;
   const j = Math.max(0, Math.min(order.length - 1, i + dir));
@@ -123,37 +125,9 @@ function go(hash: string) {
   else location.hash = hash;
 }
 
-function show(node: HTMLElement, on: boolean) {
-  node.classList.toggle('is-off', !on);
-}
-
-function applyLayer(next: Layer) {
-  layer = next;
-  const shelf = next === 'shelf';
-  const geo = next === 'geo';
-  brandTitle.textContent = shelf ? '选择教材' : geo ? '课堂地理小册' : '课堂历史小册';
-  brandSub.textContent = shelf
-    ? '教学演示 · 配套学习'
-    : geo
-      ? '地理七上 · 2024 秋 · 教学演示'
-      : '历史七上 · 2024 秋 · 教学演示';
-  brand.setAttribute(
-    'aria-label',
-    shelf ? '选择教材' : geo ? '回到课堂地理小册封面' : '回到课堂历史小册目录',
-  );
-  btnBooks.classList.toggle('active', shelf);
-  btnBooks.setAttribute('aria-current', shelf ? 'page' : 'false');
-  show(counter, geo);
-  show(btnToc, geo);
-  show(btnPrev, geo);
-  show(btnNext, geo);
-  show(btnAbout, geo);
-  if (!geo) closeDrawer();
-}
-
-function mount(view: { el: HTMLElement; dispose?: () => void }) {
-  main.appendChild(view.el);
-  disposeCurrent = view.dispose ?? null;
+function setShellMode(on: boolean) {
+  document.body.classList.toggle('shell-mode', on);
+  topbar.style.display = on ? 'none' : '';
 }
 
 function render() {
@@ -168,70 +142,90 @@ function render() {
   main.innerHTML = '';
   const hash = location.hash.replace(/^#/, '') || '/';
 
-  if (hash === '/books') {
-    go('#/');
-    return;
-  }
-
+  /* ───────── 活页版外壳 ───────── */
   if (hash === '/' || hash === '') {
+    setShellMode(true);
     activeId = '';
-    applyLayer('shelf');
-    mount(shelfView(go));
-    document.title = '选择教材 · 教学演示';
+    const v = deskView(go, () => go('#/overview'));
+    main.appendChild(v.el);
+    disposeCurrent = v.dispose;
+    document.title = '活页课本 · 地理七年级上册';
     return;
   }
 
-  if (hash === '/geo') {
-    activeId = '';
-    applyLayer('geo');
-    counter.textContent = '';
-    btnPrev.disabled = true;
-    btnNext.disabled = false;
-    mount(coverView(go));
-    document.title = '课堂地理小册 · 教学演示';
+  if (hash === '/book' || hash.startsWith('/book?')) {
+    setShellMode(true);
+    const q = hash.split('?')[1] ?? '';
+    const i = Number(new URLSearchParams(q).get('i') ?? lastBookIndex) || 0;
+    const v = bookView(
+      spreads,
+      i,
+      (sid) => {
+        lastBookIndex = spreads.findIndex((s) => s.sec.id === sid);
+        go(`#/leaf/${sid}`);
+      },
+      () => go('#/'),
+    );
+    main.appendChild(v.el);
+    disposeCurrent = v.dispose;
+    document.title = '翻开的课本 · 活页课本';
     return;
   }
 
-  if (hash === '/hist') {
-    activeId = '';
-    applyLayer('hist');
-    mount(historyOutlineView(go));
-    document.title = '课堂历史小册 · 教学演示';
-    return;
-  }
-
-  const histLesson = hash.match(/^\/hist\/l\/([^/]+)$/);
-  if (histLesson) {
-    activeId = '';
-    applyLayer('hist');
-    const view = historyLessonView(histLesson[1], go);
-    if (!view) {
-      go('#/hist');
+  const leaf = hash.match(/^\/leaf\/(.+)$/);
+  if (leaf) {
+    setShellMode(true);
+    const sec = SECTION_MAP.get(leaf[1]);
+    if (!sec) {
+      go('#/book');
       return;
     }
-    mount(view);
-    document.title = `${view.title} · 课堂历史小册`;
+    const ch = CHAPTERS.find((c) => c.sections.includes(sec.id)) ?? CHAPTERS[0];
+    lastBookIndex = Math.max(0, spreads.findIndex((s) => s.sec.id === sec.id));
+    const v = leafView(sec, ch, () => go(`#/book?i=${lastBookIndex}`));
+    main.appendChild(v.el);
+    disposeCurrent = v.dispose;
+    document.title = `${sec.title} · 活页`;
     return;
   }
+
+  if (hash === '/overview') {
+    setShellMode(true);
+    const v = overviewView(
+      CHAPTERS,
+      SECTION_MAP,
+      (sid) => go(`#/leaf/${sid}`),
+      () => go('#/'),
+    );
+    main.appendChild(v);
+    disposeCurrent = null;
+    document.title = '活页总览 · 活页课本';
+    return;
+  }
+
+  /* ───────── 旧版双页视图 ───────── */
+  setShellMode(false);
 
   if (hash === '/toc') {
     activeId = '';
-    applyLayer('geo');
     counter.textContent = '目录';
     btnPrev.disabled = true;
     btnNext.disabled = true;
-    mount(tocView(SECTIONS, go));
+    const v = tocView(SECTIONS, go);
+    main.appendChild(v.el);
+    disposeCurrent = v.dispose;
     document.title = '全书目录 · 课堂地理小册';
     return;
   }
 
   if (hash === '/about') {
     activeId = '';
-    applyLayer('geo');
     counter.textContent = '关于';
     btnPrev.disabled = true;
     btnNext.disabled = true;
-    mount(aboutView(go));
+    const v = aboutView(go);
+    main.appendChild(v.el);
+    disposeCurrent = v.dispose;
     document.title = '关于与声明 · 课堂地理小册';
     return;
   }
@@ -245,7 +239,6 @@ function render() {
     }
     const idx = order.indexOf(sec.id);
     activeId = sec.id;
-    applyLayer('geo');
     counter.textContent = `${String(idx + 1).padStart(2, '0')} / ${order.length}`;
     btnPrev.disabled = idx <= 0;
     btnNext.disabled = idx >= order.length - 1;
@@ -269,7 +262,7 @@ function highlightDrawer(sid: string) {
 
 window.addEventListener('hashchange', () => {
   render();
-  const scroll = main.querySelector('.page-left, .toc-view, .about-view, .shelf, .hist-view');
+  const scroll = main.querySelector('.page-left, .toc-view, .about-view');
   if (scroll) scroll.scrollTop = 0;
 });
 
@@ -277,9 +270,13 @@ window.addEventListener('geo:rerender', () => render());
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeDrawer();
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-  if (e.key === 'ArrowRight') step(1);
-  if (e.key === 'ArrowLeft') step(-1);
+  if (e.target instanceof HTMLInputElement) return;
+  if (location.hash.startsWith('#/s/')) {
+    if (e.key === 'ArrowRight') step(1);
+    if (e.key === 'ArrowLeft') step(-1);
+  }
 });
 
+void loadProgress();
+void coverView;
 render();

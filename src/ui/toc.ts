@@ -9,7 +9,7 @@ export function tocView(sections: Section[], go: (hash: string) => void) {
       'div',
       { class: 'toc-head' },
       el('div', {}, el('h1', { text: '全书目录' }), el('p', { text: '2024 年秋季人教版《地理》七年级上册课目结构 · 二十一 个条目，点任意一行进入' })),
-      el('button', { class: 'icon-btn touch-btn', type: 'button', onclick: () => go('#/geo'), text: '← 返回封面' }),
+      el('button', { class: 'icon-btn', type: 'button', onclick: () => go('#/'), text: '← 返回封面' }),
     ),
   );
 

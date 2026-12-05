@@ -76,7 +76,7 @@ export function aboutView(go: (hash: string) => void) {
     el(
       'div',
       { style: { marginTop: '18px', display: 'flex', gap: '10px', flexWrap: 'wrap' } },
-      el('button', { class: 'icon-btn touch-btn', type: 'button', onclick: () => go('#/geo'), text: '← 返回封面' }),
+      el('button', { class: 'icon-btn', type: 'button', onclick: () => go('#/'), text: '← 返回封面' }),
       el('button', { class: 'icon-btn', type: 'button', onclick: () => go('#/toc'), text: '全书目录' }),
     ),
   );
