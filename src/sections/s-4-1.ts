@@ -2,23 +2,15 @@ import * as THREE from 'three';
 import { el } from '../core/dom';
 import { C } from '../core/palette';
 import { createCanvas, roundRectPath } from '../core/canvasKit';
-import { createStage, lowPolyTree, matte, textSprite } from '../core/threeKit';
+import { broadleaf, createStage, gableHouse, lowPolyTree, matte } from '../core/threeKit';
 import type { Section } from '../data/types';
-import { note, readout } from '../ui/kit';
+import { note, readout, slider } from '../ui/kit';
 import { caption, cleanup, setFont } from './helpers';
 
 type Weather = 'sunny' | 'cloudy' | 'overcast' | 'rain' | 'snow' | 'wind';
+type Sym = Weather;
 
-const WEATHERS: { v: Weather; label: string; temp: string; wind: string; vis: string }[] = [
-  { v: 'sunny', label: '晴', temp: '26 ℃', wind: '2 级', vis: '20 km' },
-  { v: 'cloudy', label: '多云', temp: '24 ℃', wind: '3 级', vis: '15 km' },
-  { v: 'overcast', label: '阴', temp: '21 ℃', wind: '3 级', vis: '10 km' },
-  { v: 'rain', label: '小雨', temp: '18 ℃', wind: '4 级', vis: '6 km' },
-  { v: 'snow', label: '雪', temp: '−3 ℃', wind: '3 级', vis: '4 km' },
-  { v: 'wind', label: '大风', temp: '15 ℃', wind: '6 级', vis: '12 km' },
-];
-
-type Sym = 'sunny' | 'cloudy' | 'overcast' | 'rain' | 'snow' | 'wind';
+const DIRS = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
 const SYMBOLS: { v: Sym; label: string }[] = [
   { v: 'sunny', label: '晴' },
   { v: 'cloudy', label: '多云' },
@@ -27,8 +19,52 @@ const SYMBOLS: { v: Sym; label: string }[] = [
   { v: 'snow', label: '雪' },
   { v: 'wind', label: '大风' },
 ];
-
 const CITIES = ['北京', '上海', '广州'];
+
+const PRESETS: Record<Weather, { temp: number; cloud: number; precip: number; wind: number; dir: number; vis: number }> = {
+  sunny: { temp: 26, cloud: 1, precip: 0, wind: 2, dir: 4, vis: 22 },
+  cloudy: { temp: 24, cloud: 5, precip: 0, wind: 3, dir: 3, vis: 16 },
+  overcast: { temp: 21, cloud: 9, precip: 0, wind: 3, dir: 2, vis: 10 },
+  rain: { temp: 18, cloud: 10, precip: 6, wind: 4, dir: 1, vis: 6 },
+  snow: { temp: -3, cloud: 9, precip: 5, wind: 3, dir: 0, vis: 4 },
+  wind: { temp: 15, cloud: 4, precip: 0, wind: 7, dir: 7, vis: 14 },
+};
+
+function skyPhrase(temp: number, cloud: number, precip: number) {
+  if (precip >= 8) return temp <= 0 ? '大雪' : '暴雨';
+  if (precip >= 4) return temp <= 0 ? '中雪' : '中雨';
+  if (precip >= 1) return temp <= 0 ? '小雪' : '小雨';
+  if (cloud >= 8) return '阴';
+  if (cloud >= 3) return '多云';
+  return '晴';
+}
+
+function grassTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#8eaa6c';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,.045)' : 'rgba(40,70,28,.055)';
+    g.fillRect((i * 53) % 256, (i * 97) % 256, 12, 3);
+  }
+  g.fillStyle = '#d2cb6a';
+  g.fillRect(12, 14, 78, 52);
+  g.fillStyle = '#7d9448';
+  for (let y = 18; y < 62; y += 5) g.fillRect(14, y, 74, 2);
+  g.fillStyle = '#b9c56e';
+  g.fillRect(150, 168, 86, 58);
+  g.fillStyle = '#6d8a42';
+  for (let y = 172; y < 222; y += 5) g.fillRect(154, y, 78, 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2.2, 1.8);
+  tex.anisotropy = 8;
+  return tex;
+}
 
 export const ch4_1: Section = {
   id: 'ch4-1',
@@ -53,194 +89,307 @@ export const ch4_1: Section = {
   build(stageHost, deck) {
     const threeHost = el('div', { class: 'substage' });
     stageHost.appendChild(threeHost);
-    const stage = createStage(threeHost, { fov: 38, dist: 14, minDist: 8, maxDist: 24, autoRotate: 0.04 });
+    const stage = createStage(threeHost, { fov: 36, dist: 13.5, minDist: 7, maxDist: 24, autoRotate: 0 });
     stage.rig.pitch = 0.42;
-    const cap = caption(stageHost, '拖动看看小镇：换一种天气，景物会跟着变。');
+    stage.rig.yaw = 0.62;
+    stage.rig.target.set(0, 0.4, 0.2);
+    const cap = caption(stageHost, '调节气温、云量、降水、风和能见度，小镇会马上变。');
 
-    // 地面
-    const ground = new THREE.Mesh(new THREE.BoxGeometry(14, 0.3, 10), matte(0xa9bd8b));
-    ground.position.y = -0.15;
+    const dirs = stage.scene.children.filter((o) => (o as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight[];
+    const key = dirs[0];
+    const hemi = stage.scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight;
+    const fog = new THREE.Fog(0xf3e7d2, 10, 28);
+    stage.scene.fog = fog;
+    stage.scene.background = new THREE.Color(0xf4e6cc);
+
+    const groundMat = new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.96, metalness: 0 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), groundMat);
+    ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     stage.root.add(ground);
-    const road = new THREE.Mesh(new THREE.BoxGeometry(14, 0.04, 1.4), matte(0xe6d9bd));
-    road.position.set(0, 0.03, 2.2);
-    stage.root.add(road);
 
-    // 房子
+    const road = new THREE.Mesh(new THREE.BoxGeometry(16, 0.045, 1.25), matte(0xd5c6a4));
+    road.position.set(0, 0.03, 1.35);
+    road.receiveShadow = true;
+    stage.root.add(road);
+    const lane = new THREE.Mesh(new THREE.BoxGeometry(16, 0.01, 0.06), matte(0xf4f0e4));
+    lane.position.set(0, 0.06, 1.35);
+    stage.root.add(lane);
+
+    const creekPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      creekPts.push(new THREE.Vector3(-7.2 + t * 4.2, 0.05, -3.4 + Math.sin(t * 3.2) * 0.35));
+    }
+    const creek = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(creekPts), 20, 0.11, 6, false),
+      new THREE.MeshStandardMaterial({ color: 0x7eaaa8, roughness: 0.22, metalness: 0.04 }),
+    );
+    stage.root.add(creek);
+
+    const hillGeo = new THREE.PlaneGeometry(18, 3.4, 30, 8);
+    hillGeo.rotateX(-Math.PI / 2);
+    const hp = hillGeo.attributes.position;
+    for (let i = 0; i < hp.count; i++) {
+      const x = hp.getX(i);
+      const z = hp.getZ(i);
+      const h = Math.exp(-((z + 0.15) ** 2) / 0.9) * (0.85 + 0.5 * Math.sin(x * 0.55) + 0.22 * Math.sin(x * 1.4));
+      hp.setY(i, Math.max(0, h));
+    }
+    hillGeo.computeVertexNormals();
+    const hills = new THREE.Mesh(hillGeo, matte(0x97a884));
+    hills.position.set(0, 0, -5.15);
+    hills.receiveShadow = true;
+    stage.root.add(hills);
+
     const houses: THREE.Group[] = [];
-    const housePos: [number, number][] = [
-      [-4.2, -1.6],
-      [-1.2, -2.2],
-      [2.0, -1.4],
-      [4.6, -2.4],
-      [-3.2, 0.6],
+    const housePos: [number, number, number, number][] = [
+      [-5.1, -0.9, 0xf3e6cf, 0xa86a48],
+      [-2.5, -2.35, 0xe7d3b4, 0x8f5a42],
+      [0.15, -0.7, 0xf7f1e4, 0xb07a48],
+      [2.7, -2.15, 0xefe2c9, 0x9a6848],
+      [5.05, -0.85, 0xe8d8c0, 0xa86a48],
     ];
-    housePos.forEach(([x, z], i) => {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.0, 1.1), matte(i % 2 ? 0xefe2c9 : 0xe6d3b3));
-      body.position.y = 0.5;
-      body.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.7, 4), matte(i % 3 === 0 ? 0xc2714f : 0xa8674f));
-      roof.position.y = 1.33;
-      roof.rotation.y = Math.PI / 4;
-      roof.castShadow = true;
-      const door = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.04), matte(0x8a6a45));
-      door.position.set(0, 0.21, 0.56);
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.04), matte(0x8fb3b5));
-      win.position.set(0.38, 0.62, 0.56);
-      g.add(body, roof, door, win);
-      g.position.set(x, 0, z);
-      stage.root.add(g);
-      houses.push(g);
+    const snowCaps: THREE.Mesh[] = [];
+    housePos.forEach(([x, z, wall, roof], i) => {
+      const h = gableHouse({ w: 1.15 + (i % 2) * 0.2, d: 0.95, wallH: 0.78, wall, roof });
+      h.position.set(x, 0, z);
+      h.rotation.y = i % 2 === 0 ? 0 : 0.08;
+      stage.root.add(h);
+      houses.push(h);
+      const capMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), matte(0xf4f7f4, { rough: 1 }));
+      capMesh.scale.set(1.15, 0.28, 0.85);
+      capMesh.position.set(x, 1.05, z);
+      capMesh.visible = false;
+      stage.root.add(capMesh);
+      snowCaps.push(capMesh);
     });
 
-    // 树
-    const trees: THREE.Group[] = [];
-    for (let i = 0; i < 7; i++) {
-      const t = lowPolyTree(0.9 + Math.random() * 0.5, i % 2 ? 0x6d8659 : 0x5f7a4c);
-      t.position.set(-5.8 + i * 1.9, 0, 1.0 + Math.sin(i) * 0.4);
+    const trees: THREE.Object3D[] = [];
+    const treeSpots: [number, number, 'b' | 'c', number][] = [
+      [-6.2, -2.6, 'c', 1.05],
+      [-4.2, 0.15, 'b', 0.95],
+      [-1.2, -3.4, 'b', 1.1],
+      [1.3, 0.05, 'c', 0.9],
+      [3.8, -3.3, 'b', 1.15],
+      [6.1, -2.4, 'c', 1.0],
+      [-6.4, 2.5, 'b', 1.2],
+      [4.6, 2.7, 'b', 0.85],
+      [-3.6, 2.6, 'c', 0.8],
+    ];
+    for (const [x, z, kind, h] of treeSpots) {
+      const t = kind === 'b' ? broadleaf(h, 0x4f7a44) : lowPolyTree(h, 0x3e6844);
+      t.position.set(x, 0, z);
       stage.root.add(t);
       trees.push(t);
     }
 
-    // 太阳
-    const sun = new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 14), new THREE.MeshBasicMaterial({ color: 0xf3c16a }));
-    sun.position.set(4.6, 5.4, -3.2);
-    stage.root.add(sun);
-    const sunLight = new THREE.DirectionalLight(0xfff0d0, 2.2);
-    sunLight.position.set(4, 7, 3);
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
-    sunLight.shadow.camera.left = -9;
-    sunLight.shadow.camera.right = 9;
-    sunLight.shadow.camera.top = 9;
-    sunLight.shadow.camera.bottom = -9;
-    stage.scene.add(sunLight);
-    const hemi = new THREE.HemisphereLight(0xfff6e4, 0x9c8f76, 1.2);
-    stage.scene.add(hemi);
+    const vane = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.7, 6), matte(0x6b6154));
+    pole.position.y = 0.35;
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28, 5), matte(0xc2714f));
+    arrow.rotation.z = -Math.PI / 2;
+    arrow.position.set(0.16, 0.72, 0);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.03), matte(0xc2714f));
+    tail.position.set(-0.12, 0.72, 0);
+    vane.add(pole, arrow, tail);
+    vane.position.set(0.15, 1.15, -0.7);
+    stage.root.add(vane);
 
-    // 云
+    const linePoleA = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.85, 5), matte(0x6b6154));
+    linePoleA.position.set(-4.5, 0.42, -0.15);
+    const linePoleB = linePoleA.clone();
+    linePoleB.position.x = -3.55;
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.16), matte(0xf4f0e6));
+    cloth.position.set(-4.02, 0.72, -0.15);
+    stage.root.add(linePoleA, linePoleB, cloth);
+
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 14), new THREE.MeshBasicMaterial({ color: 0xf2c56a }));
+    sun.position.set(5.2, 5.6, -3.4);
+    stage.root.add(sun);
+
     const clouds: THREE.Group[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       const g = new THREE.Group();
       for (let k = 0; k < 3; k++) {
-        const p = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5 + k * 0.12, 1), matte(0xfbf7ec, { rough: 1 }));
-        p.position.set(k * 0.55 - 0.5, Math.sin(k) * 0.15, 0);
-        g.add(p);
+        const puff = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.42 + k * 0.12, 1),
+          matte(0xf7f4ec, { opacity: 0.94, rough: 1 }),
+        );
+        puff.position.set(k * 0.5 - 0.45, Math.sin(k) * 0.1, (k % 2) * 0.12);
+        g.add(puff);
       }
-      g.position.set(-6 + i * 3.4, 4.2 + Math.sin(i) * 0.4, -1 + (i % 2) * 1.6);
-      g.scale.setScalar(0.9 + (i % 2) * 0.3);
+      g.position.set(-6.5 + i * 3.1, 4.6 + (i % 2) * 0.35, -2.2 + (i % 3) * 0.8);
       stage.root.add(g);
       clouds.push(g);
     }
 
-    // 雨
-    const rainCount = 700;
+    const rainCount = 650;
     const rainPos = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * 15;
-      rainPos[i * 3 + 1] = Math.random() * 8;
-      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 11;
+      rainPos[i * 3] = (Math.random() - 0.5) * 16;
+      rainPos[i * 3 + 1] = Math.random() * 6.5;
+      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 12;
     }
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-    const rain = new THREE.Points(
-      rainGeo,
-      new THREE.PointsMaterial({ color: 0x7fa9ab, size: 0.07, transparent: true, opacity: 0.85 }),
-    );
+    const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0x8fb8bc, size: 0.07, transparent: true, opacity: 0.8 }));
     rain.visible = false;
     stage.root.add(rain);
 
-    // 雪
-    const snowCount = 500;
+    const snowCount = 420;
     const snowPos = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
-      snowPos[i * 3] = (Math.random() - 0.5) * 15;
-      snowPos[i * 3 + 1] = Math.random() * 8;
-      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 11;
+      snowPos[i * 3] = (Math.random() - 0.5) * 16;
+      snowPos[i * 3 + 1] = Math.random() * 6.5;
+      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 12;
     }
     const snowGeo = new THREE.BufferGeometry();
     snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
-    const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.12, transparent: true, opacity: 0.95 }));
+    const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.11, transparent: true, opacity: 0.92 }));
     snow.visible = false;
     stage.root.add(snow);
 
-    // 风线
-    const windLines: THREE.Line[] = [];
-    for (let i = 0; i < 8; i++) {
-      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-6, 1 + i * 0.5, -3 + i), new THREE.Vector3(-2, 1 + i * 0.5, -3 + i)]);
-      const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xbcd7d9, transparent: true, opacity: 0.7 }));
-      l.visible = false;
-      stage.root.add(l);
-      windLines.push(l);
-    }
+    let temp = 26;
+    let cloud = 1;
+    let precip = 0;
+    let wind = 2;
+    let dir = 4;
+    let vis = 22;
 
-    // 天气状态
-    let state: Weather = 'sunny';
     const info = readout(deck, [
       { key: 't', label: '气温', value: '26 ℃' },
-      { key: 'w', label: '风力', value: '2 级' },
-      { key: 'v', label: '能见度', value: '20 km' },
+      { key: 'w', label: '风', value: '南风 2 级' },
+      { key: 'v', label: '能见度', value: '22 km' },
     ]);
 
-    function apply(w: Weather) {
-      state = w;
-      const isRain = w === 'rain';
-      const isSnow = w === 'snow';
-      const isCloudy = w === 'cloudy';
-      const isOvercast = w === 'overcast';
-      const isWind = w === 'wind';
-      rain.visible = isRain;
-      snow.visible = isSnow;
-      sun.visible = w === 'sunny' || isCloudy;
-      clouds.forEach((c, i) => {
-        c.visible = !(w === 'sunny');
-        c.scale.setScalar(isOvercast || isRain || isSnow ? 1.25 : 0.95 + (i % 2) * 0.2);
+    function syncScene() {
+      const phrase = skyPhrase(temp, cloud, precip);
+      const snowing = precip >= 1 && temp <= 0;
+      const raining = precip >= 1 && temp > 0;
+      const cover = Math.min(1, cloud / 10 * 0.75 + (precip / 10) * 0.45);
+      rain.visible = raining;
+      snow.visible = snowing;
+      rainGeo.setDrawRange(0, Math.floor((precip / 10) * rainCount));
+      snowGeo.setDrawRange(0, Math.floor((precip / 10) * snowCount));
+      (rain.material as THREE.PointsMaterial).size = 0.05 + Math.min(precip, 8) * 0.008;
+      sun.visible = cover < 0.72 && precip < 3;
+      clouds.forEach((g, i) => {
+        g.visible = cloud >= 1;
+        g.scale.setScalar(0.45 + cloud * 0.08 + (precip > 0 ? 0.15 : 0));
+        g.position.y = 4.8 - cover * 0.7 + (i % 2) * 0.2;
       });
-      sunLight.intensity = w === 'sunny' ? 2.4 : isCloudy ? 1.7 : isOvercast ? 1.0 : isRain ? 0.8 : isSnow ? 1.2 : 1.4;
-      hemi.intensity = w === 'sunny' ? 1.25 : 0.95;
-      (ground.material as THREE.MeshStandardMaterial).color.set(isSnow ? 0xeef2ef : isRain ? 0x8fa77a : 0xa9bd8b);
-      houses.forEach((h) => (h.rotation.z = 0));
-      windLines.forEach((l) => (l.visible = isWind));
-      const rec = WEATHERS.find((x) => x.v === w)!;
-      info.set('t', rec.temp);
-      info.set('w', rec.wind);
-      info.set('v', rec.vis);
-      cap.textContent = `当前：${rec.label}。${describe(w)}`;
-      stage.scene.background = new THREE.Color(w === 'sunny' ? 0xf3e6cc : isRain ? 0xcdd8d6 : isSnow ? 0xe9eef0 : 0xdfe2dc);
+      snowCaps.forEach((m) => (m.visible = snowing || temp < -1));
+      groundMat.color.set(snowing || temp < -1 ? 0xe7eeea : raining ? 0x9aab84 : 0xffffff);
+      road.material instanceof THREE.MeshStandardMaterial && road.material.color.set(raining ? 0xc4b496 : snowing ? 0xe4e8e4 : 0xd5c6a4);
+      key.intensity = 2.15 * (1 - cover * 0.72);
+      key.color.set(temp < 0 ? 0xd5e2ee : 0xfff1d4);
+      if (hemi) {
+        hemi.intensity = 1.05 * (1 - cover * 0.28);
+        hemi.color.set(raining || cover > 0.7 ? 0xc9d4d2 : 0xfff4e2);
+        hemi.groundColor.set(snowing ? 0xd5ddd8 : 0x8a7d64);
+      }
+      const sky = snowing ? 0xe3eaee : raining ? 0xc3cfcc : cover > 0.65 ? 0xd5dbd6 : 0xf6e7cc;
+      (stage.scene.background as THREE.Color).set(sky);
+      fog.color.set(sky);
+      fog.near = 6 + vis * 0.45;
+      fog.far = 16 + vis * 1.35;
+      const deg = dir * 45 * (Math.PI / 180);
+      vane.rotation.y = Math.PI / 2 - deg;
+      info.set('t', `${temp} ℃`);
+      info.set('w', `${DIRS[dir]}风 ${wind} 级`);
+      info.set('v', `${vis} km`);
+      let warn = '';
+      if (precip >= 8 && temp > 0) warn = '降水很强，接近课本说的暴雨，要关注预警、减少外出。';
+      else if (wind >= 7) warn = '风力很大，注意高空坠物。';
+      else if (temp <= -8) warn = '气温很低，接近寒潮，注意防冻。';
+      else if (vis <= 2 && precip === 0) warn = '几乎没降水但能见度很低，这就是雾对出行的影响。';
+      cap.textContent = `${phrase}，${DIRS[dir]}风 ${wind} 级，气温 ${temp}℃，能见度 ${vis} 千米。${warn}`;
     }
 
-    function describe(w: Weather) {
-      switch (w) {
-        case 'sunny':
-          return '天空少云，阳光充足，能见度好。';
-        case 'cloudy':
-          return '云量增多，阳光时隐时现。';
-        case 'overcast':
-          return '云层布满天空，光线变暗，可能降水。';
-        case 'rain':
-          return '云中水滴增大，落到地面形成降雨。';
-        case 'snow':
-          return '气温低于 0℃ 时，水汽凝华成雪花。';
-        default:
-          return '空气流动加快，大树和云都被吹动。';
-      }
-    }
+    stage.onFrame((dt) => {
+      const deg = dir * 45 * (Math.PI / 180);
+      const wx = -Math.sin(deg) * (0.35 + wind * 0.28);
+      const wz = Math.cos(deg) * (0.35 + wind * 0.28);
+      const t = performance.now() / 1000;
+      trees.forEach((tree, i) => {
+        const amp = 0.012 + wind * 0.012;
+        tree.rotation.z = Math.sin(t * (1.1 + wind * 0.18) + i) * amp;
+        tree.rotation.x = Math.cos(t * 0.8 + i * 0.6) * amp * 0.6;
+      });
+      cloth.rotation.x = -0.15 - wind * 0.05 + Math.sin(t * (2 + wind)) * wind * 0.03;
+      cloth.lookAt(cloth.position.x + wx, cloth.position.y, cloth.position.z + wz);
+      clouds.forEach((g) => {
+        g.position.x += wx * dt * 0.22;
+        g.position.z += wz * dt * 0.08;
+        if (g.position.x > 9) g.position.x = -9;
+        if (g.position.x < -9) g.position.x = 9;
+      });
+      const fall = (geo: THREE.BufferGeometry, n: number, speed: number) => {
+        const attr = geo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < n; i++) {
+          let x = attr.getX(i) + wx * dt;
+          let y = attr.getY(i) - speed * dt;
+          let z = attr.getZ(i) + wz * dt * 0.6;
+          if (y < 0) y = 6.2;
+          if (x > 8.2) x = -8.2;
+          if (x < -8.2) x = 8.2;
+          if (z > 6) z = -6;
+          if (z < -6) z = 6;
+          attr.setXYZ(i, x, y, z);
+        }
+        attr.needsUpdate = true;
+      };
+      if (rain.visible) fall(rainGeo, rainGeo.drawRange.count, 2.4 + precip * 0.28);
+      if (snow.visible) fall(snowGeo, snowGeo.drawRange.count, 0.7 + precip * 0.08);
+    });
+
+    const townPanel = el('div', { class: 'ctl-group' });
+    const grid = el('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px 12px' } });
+    townPanel.appendChild(grid);
+    const touch = () => {
+      wRow.querySelectorAll('.chip').forEach((n) => n.classList.remove('on'));
+      syncScene();
+    };
+    const tempSlider = slider(grid, { label: '气温', min: -15, max: 38, step: 1, value: temp, format: (v) => `${v} ℃`, onInput: (v) => { temp = v; touch(); } });
+    const cloudSlider = slider(grid, { label: '云量', min: 0, max: 10, step: 1, value: cloud, format: (v) => `${v} 成`, onInput: (v) => { cloud = v; touch(); } });
+    const precipSlider = slider(grid, { label: '降水', min: 0, max: 10, step: 1, value: precip, format: (v) => (v === 0 ? '无' : String(v)), onInput: (v) => { precip = v; touch(); } });
+    const windSlider = slider(grid, { label: '风力', min: 0, max: 9, step: 1, value: wind, format: (v) => `${v} 级`, onInput: (v) => { wind = v; touch(); } });
+    const dirSlider = slider(grid, { label: '风向', min: 0, max: 7, step: 1, value: dir, format: (v) => `${DIRS[v]}风`, onInput: (v) => { dir = v; touch(); } });
+    const visSlider = slider(grid, { label: '能见度', min: 1, max: 30, step: 1, value: vis, format: (v) => `${v} km`, onInput: (v) => { vis = v; touch(); } });
 
     const wRow = el('div', { class: 'chip-row' });
-    for (const w of WEATHERS) {
-      const b = el('button', { class: `chip${w.v === 'sunny' ? ' on' : ''}`, type: 'button', text: w.label });
+    const presetKeys: Weather[] = ['sunny', 'cloudy', 'overcast', 'rain', 'snow', 'wind'];
+    for (const keyName of presetKeys) {
+      const b = el('button', { class: `chip${keyName === 'sunny' ? ' on' : ''}`, type: 'button', text: SYMBOLS.find((s) => s.v === keyName)!.label });
       b.addEventListener('click', () => {
+        const p = PRESETS[keyName];
+        temp = p.temp;
+        cloud = p.cloud;
+        precip = p.precip;
+        wind = p.wind;
+        dir = p.dir;
+        vis = p.vis;
+        tempSlider.set(p.temp, false);
+        cloudSlider.set(p.cloud, false);
+        precipSlider.set(p.precip, false);
+        windSlider.set(p.wind, false);
+        dirSlider.set(p.dir, false);
+        visSlider.set(p.vis, false);
         wRow.querySelectorAll('.chip').forEach((n) => n.classList.remove('on'));
         b.classList.add('on');
-        apply(w.v);
+        syncScene();
       });
       wRow.appendChild(b);
     }
-    deck.appendChild(wRow);
-    note(deck, '天气要素：气温、风力风向、降水、能见度。小镇与数值为教学示意。');
+    townPanel.appendChild(wRow);
+    note(townPanel, '天气由这些要素一起描述。快捷按钮只是一组常见组合；自己拖滑条，雨和雪会按气温切换。');
+    deck.append(info.row, townPanel);
+    deck.insertBefore(info.row, townPanel);
+    syncScene();
 
-    apply('sunny');
+    // 预设按钮会触发一次 input，把「晴」的选中清掉。这里补回。
+    wRow.querySelector('.chip')?.classList.add('on');
 
     // ===== 天气符号贴纸板 =====
     const symHost = el('div', { class: 'substage', style: { display: 'none' } });
@@ -290,7 +439,6 @@ export const ch4_1: Section = {
         }
       });
 
-      // 托盘
       ctx.fillStyle = 'rgba(250,243,229,.8)';
       roundRectPath(ctx, 12, trayY - 8, c.w - 24, 88, 8);
       ctx.fill();
@@ -314,8 +462,6 @@ export const ch4_1: Section = {
 
       if (dragSym) {
         drawSymbol(ctx, dragSym, dragPos.x - 18, dragPos.y - 18, 36);
-      }
-      if (dragSym) {
         const i = CITIES.findIndex((_, k) => {
           const x = cardX(k);
           return dragPos.x > x && dragPos.x < x + cardW && dragPos.y > cy && dragPos.y < cy + cardH;
@@ -333,7 +479,7 @@ export const ch4_1: Section = {
     function forecast(city: string, syms: Sym[]) {
       const names = syms.map((s) => SYMBOLS.find((x) => x.v === s)!.label);
       const uniq = [...new Set(names)];
-      return `${city}：${uniq.join('转')}，风力 3 级`;
+      return `${city}：${uniq.join('转')}，${DIRS[dir]}风 ${wind} 级`;
     }
 
     c.canvas.addEventListener('pointerdown', (ev) => {
@@ -375,7 +521,6 @@ export const ch4_1: Section = {
       drawSymbols();
     });
 
-    // ===== 概念对比卡 =====
     const cardHost = el('div', { class: 'substage concept-host', style: { display: 'none' } });
     stageHost.appendChild(cardHost);
     cardHost.append(
@@ -387,38 +532,34 @@ export const ch4_1: Section = {
       ),
     );
 
-    // 控制台模式
     const modeRow = el('div');
     deck.insertBefore(modeRow, deck.firstChild);
     let mode: 'town' | 'symbol' | 'concept' = 'town';
-    const body = el('div', { class: 'ctl-group' });
-    deck.appendChild(body);
-    const chipsRow = wRow;
 
     function setMode(m: string) {
       mode = m as typeof mode;
       threeHost.style.display = m === 'town' ? '' : 'none';
       symHost.style.display = m === 'symbol' ? '' : 'none';
       cardHost.style.display = m === 'concept' ? '' : 'none';
-      chipsRow.style.display = m === 'town' ? '' : 'none';
+      townPanel.style.display = m === 'town' ? '' : 'none';
+      info.row.style.display = m === 'town' ? '' : 'none';
       if (m === 'symbol') {
         c.resize();
         drawSymbols();
         symCap.textContent = '把下面的天气符号拖到城市卡片上，组成一句天气预报。';
       }
-      if (m === 'concept') cap.style.display = 'none';
-      else cap.style.display = '';
+      cap.style.display = m === 'concept' ? 'none' : '';
     }
 
-    // 简易分段
     const seg = el('div', { class: 'seg-row' });
     modeRow.appendChild(seg);
-    const opts: [string, string][] = [
-      ['town', '天气小镇'],
-      ['symbol', '天气符号'],
-      ['concept', '天气≠气候'],
-    ];
-    opts.forEach(([v, label], i) => {
+    (
+      [
+        ['town', '天气小镇'],
+        ['symbol', '天气符号'],
+        ['concept', '天气≠气候'],
+      ] as const
+    ).forEach(([v, label], i) => {
       const b = el('button', { class: `seg-btn${i === 0 ? ' on' : ''}`, type: 'button', text: label });
       b.addEventListener('click', () => {
         seg.querySelectorAll('.seg-btn').forEach((n) => n.classList.remove('on'));

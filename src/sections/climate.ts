@@ -1,6 +1,7 @@
 /** 气候类型资料与绘图工具（数据为中学教材常见口径的约值） */
 import { C } from '../core/palette';
 import { roundRectPath } from '../core/canvasKit';
+import { LAND } from '../data/world';
 import { setFont } from './helpers';
 
 export type ClimateType = {
@@ -160,6 +161,250 @@ export function climateById(id: string) {
   return CLIMATES.find((c) => c.id === id) ?? CLIMATES[0];
 }
 
+/** 每种气候只标一处教科书里最常指到的地方，避免满图标签叠在一起 */
+export const CLIMATE_ANCHORS: Record<string, [number, number]> = {
+  trf: [-62, -3],
+  trs: [20, 8],
+  trd: [8, 23],
+  trm: [78, 20],
+  stm: [114, 28],
+  med: [12, 40],
+  tm: [124, 42],
+  tem: [2, 52],
+  tec: [68, 52],
+  polar: [-40, 72],
+  high: [90, 33],
+};
+
+/**
+ * 教材口径的简化气候分区：同一地点只归一类，用来画不重叠的分布示意。
+ * 边界经过简化，课堂对照以课本第 85 页分布图为准。
+ */
+export function climateIdAt(lon: number, lat: number): string {
+  lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+
+  if (lat >= 66 || lat <= -62) return 'polar';
+
+  // 高原山地：青藏高原、安第斯山脉
+  if (lon > 75 && lon < 102 && lat > 28 && lat < 40) return 'high';
+  if (lat > -55 && lat < 12) {
+    const axis = -69.5 - lat * 0.12;
+    if (Math.abs(lon - axis) < 2.4 && lon < -66 && lon > -80) return 'high';
+  }
+
+  // 热带沙漠
+  if (lon > -16 && lon < 33 && lat > 16 && lat < 30) return 'trd';
+  if (lon > 35 && lon < 60 && lat > 14 && lat < 31) return 'trd';
+  if (lon > 118 && lon < 146 && lat > -32 && lat < -20) return 'trd';
+  if (lon > 12 && lon < 24 && lat > -30 && lat < -18) return 'trd';
+  if (lon > -75 && lon < -68 && lat > -28 && lat < -18) return 'trd';
+  if (lon > -117 && lon < -106 && lat > 24 && lat < 34) return 'trd';
+
+  // 地中海气候（副热带大陆西岸）
+  if (lon > -10 && lon < 38 && lat > 30 && lat < 44 && !(lon > 30 && lat > 38)) return 'med';
+  if (lon > -124 && lon < -116 && lat > 32 && lat < 42) return 'med';
+  if (lon > -75 && lon < -68 && lat > -40 && lat < -30) return 'med';
+  if (lon > 114 && lon < 122 && lat > -36 && lat < -30) return 'med';
+  if (lon > 17 && lon < 26 && lat > -35 && lat < -31) return 'med';
+
+  // 热带雨林
+  if (lon > -76 && lon < -48 && lat > -8 && lat < 5) return 'trf';
+  if (lon > 8 && lon < 30 && lat > -5 && lat < 5) return 'trf';
+  if (lon > 95 && lon < 145 && lat > -8 && lat < 6) return 'trf';
+  if (lon > -90 && lon < -78 && lat > 8 && lat < 16) return 'trf';
+
+  // 热带季风（含华南沿海、海南）
+  if (lon > 68 && lon < 90 && lat > 8 && lat < 27) return 'trm';
+  if (lon > 92 && lon < 110 && lat > 10 && lat < 24) return 'trm';
+  if (lon > 108 && lon < 122 && lat > 18 && lat < 23.5) return 'trm';
+  if (lon > 120 && lon < 128 && lat > 6 && lat < 18) return 'trm';
+  if (lon > 128 && lon < 146 && lat > -16 && lat < -11) return 'trm';
+
+  // 热带草原
+  if (lon > -17 && lon < 42 && lat > 5 && lat < 16) return 'trs';
+  if (lon > 10 && lon < 42 && lat > -20 && lat < -5) return 'trs';
+  if (lon > 30 && lon < 44 && lat > -6 && lat < 8) return 'trs';
+  if (lon > -65 && lon < -38 && lat > -24 && lat < -8) return 'trs';
+  if (lon > -72 && lon < -60 && lat > 4 && lat < 12) return 'trs';
+  if (lon > 122 && lon < 146 && lat > -20 && lat < -12) return 'trs';
+
+  // 亚热带季风（大陆东岸）
+  if (lon > 104 && lon < 123 && lat > 22 && lat < 34) return 'stm';
+  if (lon > 128 && lon < 142 && lat > 30 && lat < 36) return 'stm';
+  if (lon > -98 && lon < -75 && lat > 25 && lat < 37) return 'stm';
+  if (lon > 145 && lon < 154 && lat > -38 && lat < -24) return 'stm';
+  if (lon > -60 && lon < -40 && lat > -35 && lat < -22) return 'stm';
+
+  // 温带季风（亚洲东部）
+  if (lon > 110 && lon < 145 && lat > 34 && lat < 53) return 'tm';
+
+  // 温带海洋性（大陆西岸）
+  if (lon > -12 && lon < 12 && lat > 43 && lat < 63) return 'tem';
+  if (lon > -130 && lon < -122 && lat > 40 && lat < 58) return 'tem';
+  if (lon > -76 && lon < -68 && lat > -56 && lat < -40) return 'tem';
+  if (lon > 166 && lon < 180 && lat > -48 && lat < -34) return 'tem';
+  if (lon > 144 && lon < 149 && lat > -44 && lat < -40) return 'tem';
+
+  if (lat >= 35 && lat < 66) return 'tec';
+  if (lat <= -32 && lat > -62) return 'tec';
+  if (Math.abs(lat) < 23) return 'trs';
+  if (Math.abs(lat) < 35) return 'stm';
+  return 'tec';
+}
+
+const GW = 360;
+const GH = 180;
+let climateGrid: Uint8Array | null = null;
+
+/** 用画布填陆地，再只给陆地上的格子分配气候，避免逐点做多边形判断 */
+export function ensureClimateGrid() {
+  if (climateGrid) return climateGrid;
+  const canvas = document.createElement('canvas');
+  canvas.width = GW;
+  canvas.height = GH;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, GW, GH);
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  for (const ring of LAND) {
+    for (let i = 0; i < ring.length; i++) {
+      const x = ((ring[i][0] + 180) / 360) * GW;
+      const y = ((90 - ring[i][1]) / 180) * GH;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+  ctx.fill();
+  const pixels = ctx.getImageData(0, 0, GW, GH).data;
+  const indexById = new Map(CLIMATES.map((c, i) => [c.id, i + 1]));
+  const grid = new Uint8Array(GW * GH);
+  for (let i = 0; i < GW * GH; i++) {
+    if (pixels[i * 4] < 128) continue;
+    const ix = i % GW;
+    const iy = (i / GW) | 0;
+    const lon = -180 + (ix + 0.5) * (360 / GW);
+    const lat = 90 - (iy + 0.5) * (180 / GH);
+    grid[i] = indexById.get(climateIdAt(lon, lat)) ?? 0;
+  }
+  climateGrid = grid;
+  return grid;
+}
+
+/** 按经纬度取分布图上的气候；海洋返回 null */
+export function sampleClimate(lon: number, lat: number): ClimateType | null {
+  const grid = ensureClimateGrid();
+  const ix = Math.floor(((lon + 180) / 360) * GW);
+  const iy = Math.floor(((90 - lat) / 180) * GH);
+  if (ix < 0 || iy < 0 || ix >= GW || iy >= GH) return null;
+  const id = grid[iy * GW + ix];
+  return id ? CLIMATES[id - 1] : null;
+}
+
+/** 把不重叠的气候区涂进当前地图矩形 */
+export function paintClimateCells(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  selected: string | null,
+) {
+  const grid = ensureClimateGrid();
+  const cw = w / GW;
+  const ch = h / GH;
+  for (let iy = 0; iy < GH; iy++) {
+    let runStart = -1;
+    let runId = 0;
+    const flush = (end: number) => {
+      if (runStart < 0 || runId <= 0) return;
+      const cl = CLIMATES[runId - 1];
+      ctx.globalAlpha = !selected || cl.id === selected ? 0.92 : 0.2;
+      ctx.fillStyle = cl.color;
+      ctx.fillRect(x + runStart * cw, y + iy * ch, (end - runStart) * cw + 0.6, ch + 0.6);
+      runStart = -1;
+    };
+    for (let ix = 0; ix <= GW; ix++) {
+      const id = ix < GW ? grid[iy * GW + ix] : 0;
+      if (id !== runId) {
+        flush(ix);
+        runId = id;
+        runStart = id ? ix : -1;
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+export type ClimateRead = {
+  hotI: number;
+  coldI: number;
+  hot: number;
+  cold: number;
+  belt: string;
+  beltWhy: string;
+  rain: string;
+  rainWhy: string;
+  rainMonths: number[];
+  year: number;
+  conclusion: string;
+};
+
+/** 按课本顺序判读：先最热月、最冷月定温度带，再看降水季节分配 */
+export function judgeClimate(type: ClimateType): ClimateRead {
+  let hotI = 0;
+  let coldI = 0;
+  type.temp.forEach((v, i) => {
+    if (v > type.temp[hotI]) hotI = i;
+    if (v < type.temp[coldI]) coldI = i;
+  });
+  const hot = type.temp[hotI];
+  const cold = type.temp[coldI];
+  const year = type.prec.reduce((a, b) => a + b, 0);
+  const summer = type.prec[5] + type.prec[6] + type.prec[7];
+  const winter = type.prec[11] + type.prec[0] + type.prec[1];
+
+  let belt = '温带';
+  let beltWhy = `最热月 ${hotI + 1} 月 ${hot}℃，最冷月 ${coldI + 1} 月 ${cold}℃`;
+  if (type.id === 'high') {
+    belt = '高原山地';
+    beltWhy = `${beltWhy}。图上气温偏低，还要看是否位于高原或高山，垂直变化明显`;
+  } else if (hot < 10) {
+    belt = '寒带';
+    beltWhy = `${beltWhy}，最热月也很低，属于寒带`;
+  } else if (cold >= 15) {
+    belt = '热带';
+    beltWhy = `${beltWhy}，最冷月 ≥ 15℃，属于热带`;
+  } else if (cold >= 0 && hot < 20) {
+    belt = '温带';
+    beltWhy = `${beltWhy}，全年温和、年较差小，是温带海洋性的气温特征`;
+  } else if (cold >= 0) {
+    belt = '亚热带';
+    beltWhy = `${beltWhy}，最冷月在 0℃ 以上、夏季高温，属于亚热带`;
+  } else {
+    belt = '温带';
+    beltWhy = `${beltWhy}，最冷月在 0℃ 以下，属于温带`;
+  }
+
+  let rain = '降水季节分配较均匀';
+  let rainMonths: number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  if (year < 280) {
+    rain = '全年少雨';
+    rainMonths = type.prec.map((v, i) => (v >= 8 ? i : -1)).filter((i) => i >= 0);
+    if (rainMonths.length === 0) rainMonths = [6, 7];
+  } else if (summer > year * 0.42 && summer > winter * 1.6) {
+    rain = '降水集中在夏季';
+    rainMonths = [5, 6, 7, 8];
+  } else if (winter > summer * 1.35 && winter > year * 0.32) {
+    rain = '降水集中在冬季，雨热不同期';
+    rainMonths = [11, 0, 1, 2];
+  }
+  const rainWhy = `${rain}，年降水量约 ${year} 毫米`;
+  const conclusion = `${belt}，${rain} → ${type.name}`;
+  return { hotI, coldI, hot, cold, belt, beltWhy, rain, rainWhy, rainMonths, year, conclusion };
+}
+
 /** 画气候资料图：气温曲线 + 降水柱状 */
 export function drawClimateChart(
   ctx: CanvasRenderingContext2D,
@@ -169,7 +414,7 @@ export function drawClimateChart(
   h: number,
   type: ClimateType,
   month = -1,
-  opts: { compact?: boolean } = {},
+  opts: { compact?: boolean; step?: 'temp' | 'rain' | 'type' | null } = {},
 ) {
   const padL = opts.compact ? 22 : 30;
   const padB = opts.compact ? 16 : 20;
@@ -182,6 +427,8 @@ export function drawClimateChart(
   const X = (m: number) => x + padL + (m / 11) * cw;
   const YT = (v: number) => y + padT + ((maxT - v) / (maxT - minT)) * ch;
   const YP = (v: number) => y + padT + ch - (v / maxP) * ch;
+  const read = opts.step ? judgeClimate(type) : null;
+  const rainOn = (m: number) => !!read && opts.step === 'rain' && read.rainMonths.includes(m);
 
   ctx.save();
   // 边框
@@ -196,16 +443,16 @@ export function drawClimateChart(
     ctx.lineTo(X(m), y + padT + ch);
     ctx.stroke();
   }
-  // 降水柱
+  // 降水柱。判读「降水」这一步时，只把该季节的柱子涂实
   for (let m = 0; m < 12; m++) {
     const bw = Math.max(2, cw / 12 - 2);
-    ctx.fillStyle = 'rgba(111,154,168,.55)';
+    const focus = rainOn(m);
+    const fade = opts.step === 'rain' && !focus;
+    ctx.globalAlpha = fade ? 0.22 : 1;
+    ctx.fillStyle = focus ? 'rgba(47,111,106,.9)' : m === month ? 'rgba(47,111,106,.85)' : 'rgba(111,154,168,.55)';
     ctx.fillRect(X(m) - bw / 2, YP(type.prec[m]), bw, y + padT + ch - YP(type.prec[m]));
-    if (m === month) {
-      ctx.fillStyle = 'rgba(47,111,106,.85)';
-      ctx.fillRect(X(m) - bw / 2, YP(type.prec[m]), bw, y + padT + ch - YP(type.prec[m]));
-    }
   }
+  ctx.globalAlpha = 1;
   // 气温曲线
   ctx.beginPath();
   type.temp.forEach((v, m) => {
@@ -218,13 +465,21 @@ export function drawClimateChart(
   ctx.lineWidth = 1.8;
   ctx.stroke();
   type.temp.forEach((v, m) => {
+    const extreme = !!read && opts.step === 'temp' && (m === read.hotI || m === read.coldI);
+    const r = extreme ? 5.2 : m === month ? 4 : 2.2;
     ctx.beginPath();
-    ctx.arc(X(m), YT(v), m === month ? 4 : 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = m === month ? C.clay : '#fffdf6';
+    ctx.arc(X(m), YT(v), r, 0, Math.PI * 2);
+    ctx.fillStyle = extreme || m === month ? C.clay : '#fffdf6';
     ctx.fill();
-    ctx.strokeStyle = C.clay;
-    ctx.lineWidth = m === month ? 2 : 1;
+    ctx.strokeStyle = extreme ? '#8a3d28' : C.clay;
+    ctx.lineWidth = extreme ? 2.4 : m === month ? 2 : 1;
     ctx.stroke();
+    if (extreme && !opts.compact) {
+      setFont(ctx, 8, 700);
+      ctx.fillStyle = '#8a3d28';
+      ctx.textAlign = 'center';
+      ctx.fillText(m === read!.hotI ? `最热 ${v}℃` : `最冷 ${v}℃`, X(m), YT(v) - 8);
+    }
   });
   // 标签
   setFont(ctx, opts.compact ? 7.5 : 8.5, 500);
@@ -241,7 +496,7 @@ export function drawClimateChart(
   ctx.restore();
 }
 
-/** 一小块气候景观（原创低多边形风格插画） */
+/** 一小块气候景观。月份会改变干湿、雨雪和植被，不是一张固定插画 */
 export function drawLandscape(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -251,107 +506,198 @@ export function drawLandscape(
   type: ClimateType,
   month = 6,
 ) {
+  const mi = Math.max(0, Math.min(11, month - 1));
+  const temp = type.temp[mi];
+  const prec = type.prec[mi];
+  const snowing = temp <= 0 && prec >= 8;
+  const raining = temp > 0 && prec >= 60;
+  const dry = prec < 25 && temp > 12;
+  const horizon = y + h * 0.58;
+
   ctx.save();
   ctx.beginPath();
   roundRectPath(ctx, x, y, w, h, 6);
   ctx.clip();
-  const season = Math.cos(((month - 6) / 12) * Math.PI * 2); // 6 月最暖
-  const pal: Record<string, { sky: string; ground: string; tree: string; accent: string }> = {
-    trf: { sky: '#d8ece6', ground: '#5f8a5c', tree: '#2f6b47', accent: '#d9a441' },
-    trs: { sky: '#e6e4c8', ground: season > 0.2 ? '#a8a24e' : '#c2b47a', tree: '#7f8a45', accent: '#d9a441' },
-    trd: { sky: '#f0dcc0', ground: '#d9b06a', tree: '#9a8a55', accent: '#e8c07a' },
-    trm: { sky: '#d3e7e2', ground: '#5f8a5c', tree: '#356b3f', accent: '#cfe0dc' },
-    stm: { sky: '#dbe9e4', ground: '#7fa96a', tree: '#4f7a45', accent: '#e8c07a' },
-    med: { sky: '#e9e2c8', ground: '#c9a24e', tree: '#6f8a55', accent: '#d9c08a' },
-    tm: { sky: '#dbe6ea', ground: season > 0.3 ? '#8fae7a' : '#cfd0b8', tree: '#5f7a55', accent: '#e6e9e4' },
-    tem: { sky: '#cfdde3', ground: '#7f9a6a', tree: '#4f7048', accent: '#cfe0dc' },
-    tec: { sky: '#dbe2e6', ground: season > 0.3 ? '#b0a37e' : '#e2dccb', tree: '#7a7a55', accent: '#d9c08a' },
-    polar: { sky: '#e2eef0', ground: '#eef2ef', tree: '#8a9a8a', accent: '#ffffff' },
-    high: { sky: '#cfe0e8', ground: '#a89a86', tree: '#6f7a6a', accent: '#f2f4f2' },
-  };
-  const c = pal[type.id] ?? pal.stm;
-  const g = ctx.createLinearGradient(0, y, 0, y + h);
-  g.addColorStop(0, c.sky);
-  g.addColorStop(0.62, c.sky);
-  g.addColorStop(0.63, c.ground);
-  g.addColorStop(1, c.ground);
-  ctx.fillStyle = g;
-  ctx.fillRect(x, y, w, h);
 
-  // 太阳
-  const sunX = x + w * 0.78;
-  const sunY = y + h * 0.2 - season * h * 0.04;
-  ctx.fillStyle = 'rgba(240,193,106,.9)';
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, h * 0.07, 0, Math.PI * 2);
-  ctx.fill();
+  const skyTop = type.id === 'trd' ? '#f3d7b0' : type.id === 'polar' ? '#d5e6ea' : raining ? '#b7c9c8' : '#d5ebe6';
+  const skyBot = type.id === 'trd' ? '#f8e6c4' : snowing ? '#e7eef0' : '#e7f1ea';
+  const sky = ctx.createLinearGradient(0, y, 0, horizon);
+  sky.addColorStop(0, skyTop);
+  sky.addColorStop(1, skyBot);
+  ctx.fillStyle = sky;
+  ctx.fillRect(x, y, w, horizon - y);
 
-  // 地形
-  ctx.fillStyle = c.accent;
-  ctx.globalAlpha = 0.45;
-  ctx.beginPath();
-  ctx.moveTo(x, y + h * 0.66);
-  ctx.lineTo(x + w * 0.2, y + h * 0.42);
-  ctx.lineTo(x + w * 0.42, y + h * 0.66);
-  ctx.closePath();
-  ctx.fill();
-  ctx.globalAlpha = 1;
-
-  // 树
-  const treeN = type.id === 'trd' || type.id === 'polar' || type.id === 'high' ? 1 : 3;
-  for (let i = 0; i < treeN; i++) {
-    const tx = x + w * (0.18 + i * 0.24);
-    const ty = y + h * 0.74;
-    const s = h * 0.28 * (1 - i * 0.08);
-    ctx.fillStyle = c.tree;
-    if (type.id === 'trd') {
-      // 仙人掌
-      ctx.fillRect(tx - 2, ty - s * 0.6, 4, s * 0.7);
-      ctx.fillRect(tx - 8, ty - s * 0.45, 4, s * 0.22);
-      ctx.fillRect(tx + 4, ty - s * 0.55, 4, s * 0.25);
-    } else if (type.id === 'polar') {
-      ctx.fillStyle = '#ffffff';
+  // 太阳高低随当月气温变化；阴雨时被云挡住
+  const sunLift = Math.max(0, Math.min(1, (temp + 10) / 40));
+  if (!raining && !snowing && type.id !== 'polar') {
+    ctx.fillStyle = 'rgba(240,193,106,.95)';
+    ctx.beginPath();
+    ctx.arc(x + w * 0.78, y + h * (0.42 - sunLift * 0.26), Math.max(5, h * 0.07), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (raining || type.id === 'tem' || prec > 40) {
+    ctx.fillStyle = raining ? 'rgba(120,136,138,.9)' : 'rgba(255,253,246,.85)';
+    for (let i = 0; i < 3; i++) {
+      const cx = x + w * (0.22 + i * 0.22);
+      const cy = y + h * 0.22;
       ctx.beginPath();
-      ctx.arc(tx, ty, s * 0.3, 0, Math.PI * 2);
+      ctx.arc(cx, cy, h * 0.07, 0, Math.PI * 2);
+      ctx.arc(cx + w * 0.06, cy + 2, h * 0.085, 0, Math.PI * 2);
       ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(tx, ty - s);
-      ctx.lineTo(tx + s * 0.34, ty);
-      ctx.lineTo(tx - s * 0.34, ty);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillRect(tx - 2, ty - s * 0.05, 4, s * 0.2);
     }
   }
 
-  // 天气点缀
-  if (type.prec[Math.max(0, Math.min(11, month - 1))] > 150) {
-    ctx.strokeStyle = 'rgba(255,255,255,.55)';
+  const ground = dry
+    ? type.id === 'trd'
+      ? '#e0b56a'
+      : '#c6b06a'
+    : snowing
+      ? '#eef3f1'
+      : type.id === 'trf' || type.id === 'trm'
+        ? '#3f7a4e'
+        : type.id === 'trs'
+          ? prec > 80
+            ? '#8a9a48'
+            : '#c2ae62'
+          : '#7f9a62';
+  ctx.fillStyle = ground;
+  ctx.fillRect(x, horizon, w, y + h - horizon);
+
+  const tri = (px: number, py: number, bw: number, bh: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(px, py - bh);
+    ctx.lineTo(px + bw / 2, py);
+    ctx.lineTo(px - bw / 2, py);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  if (type.id === 'trf') {
+    for (let i = 0; i < 5; i++) {
+      const tx = x + w * (0.12 + i * 0.18);
+      tri(tx, horizon + h * 0.28, w * 0.22, h * 0.42, i % 2 ? '#1f5a38' : '#2f6b45');
+      tri(tx + 6, horizon + h * 0.22, w * 0.14, h * 0.28, '#3d7a52');
+    }
+  } else if (type.id === 'trs') {
+    ctx.fillStyle = prec > 80 ? '#6f8a3c' : '#d2b15a';
+    ctx.fillRect(x, horizon, w, h * 0.08);
+    const tx = x + w * 0.38;
+    ctx.fillStyle = '#7a5a3c';
+    ctx.fillRect(tx, horizon - h * 0.16, 3, h * 0.2);
+    ctx.fillStyle = prec > 80 ? '#4f7a38' : '#9a8a3c';
+    ctx.beginPath();
+    ctx.ellipse(tx + 8, horizon - h * 0.2, w * 0.16, h * 0.06, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type.id === 'trd') {
+    ctx.fillStyle = '#efcf8a';
+    ctx.beginPath();
+    ctx.moveTo(x, horizon + 8);
+    ctx.quadraticCurveTo(x + w * 0.3, horizon - h * 0.12, x + w * 0.55, horizon + 6);
+    ctx.quadraticCurveTo(x + w * 0.8, horizon + h * 0.16, x + w, horizon);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.fill();
+    ctx.fillStyle = '#6f8a48';
+    const tx = x + w * 0.62;
+    ctx.fillRect(tx, horizon - h * 0.16, 4, h * 0.2);
+    ctx.fillRect(tx - 8, horizon - h * 0.1, 4, h * 0.1);
+    ctx.fillRect(tx + 6, horizon - h * 0.12, 4, h * 0.12);
+  } else if (type.id === 'trm' || type.id === 'stm') {
+    ctx.fillStyle = raining ? '#6a8a48' : '#c2b45a';
+    for (let i = 0; i < 4; i++) {
+      ctx.fillRect(x + 8, horizon + 6 + i * (h * 0.07), w * 0.42, h * 0.035);
+    }
+    tri(x + w * 0.72, horizon + h * 0.22, w * 0.16, h * 0.28, '#2f6b45');
+  } else if (type.id === 'med') {
+    ctx.fillStyle = dry ? '#c2a15a' : '#7f9a58';
+    ctx.fillRect(x, horizon, w, h * 0.2);
+    for (let i = 0; i < 3; i++) {
+      const tx = x + w * (0.22 + i * 0.22);
+      ctx.fillStyle = '#6a7a42';
+      ctx.beginPath();
+      ctx.ellipse(tx, horizon + 4, w * 0.08, h * 0.045, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#7a5a3c';
+      ctx.fillRect(tx - 1, horizon + 2, 2, h * 0.08);
+    }
+  } else if (type.id === 'polar') {
+    ctx.fillStyle = '#f7fbfb';
+    ctx.beginPath();
+    ctx.moveTo(x, horizon + 10);
+    ctx.lineTo(x + w * 0.35, y + h * 0.28);
+    ctx.lineTo(x + w * 0.7, horizon + 6);
+    ctx.lineTo(x + w, horizon + 16);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.fill();
+    ctx.fillStyle = '#d5e4e8';
+    ctx.fillRect(x, horizon + h * 0.2, w, 4);
+  } else if (type.id === 'high') {
+    ctx.fillStyle = '#8d7b68';
+    ctx.beginPath();
+    ctx.moveTo(x, horizon + 8);
+    ctx.lineTo(x + w * 0.28, y + h * 0.22);
+    ctx.lineTo(x + w * 0.46, horizon);
+    ctx.lineTo(x + w * 0.68, y + h * 0.16);
+    ctx.lineTo(x + w, horizon + 12);
+    ctx.lineTo(x + w, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.fill();
+    ctx.fillStyle = '#f4f7f4';
+    tri(x + w * 0.28, y + h * 0.34, w * 0.12, h * 0.14, '#f4f7f4');
+    tri(x + w * 0.68, y + h * 0.3, w * 0.14, h * 0.16, '#f7faf8');
+    ctx.fillStyle = '#7f8a58';
+    for (let i = 0; i < 3; i++) ctx.fillRect(x + w * 0.08, horizon + 8 + i * 7, w * 0.22, 3);
+  } else {
+    const leaf = snowing ? '#d5ddd6' : dry ? '#a89860' : '#3f6a40';
+    for (let i = 0; i < 4; i++) {
+      const tx = x + w * (0.16 + i * 0.2);
+      ctx.fillStyle = '#7a5a3c';
+      ctx.fillRect(tx, horizon - 2, 3, h * 0.12);
+      if (snowing || (type.id === 'tec' && temp < 5)) {
+        ctx.strokeStyle = '#6a5340';
+        ctx.beginPath();
+        ctx.moveTo(tx + 1, horizon);
+        ctx.lineTo(tx - 8, horizon - h * 0.12);
+        ctx.moveTo(tx + 1, horizon);
+        ctx.lineTo(tx + 10, horizon - h * 0.14);
+        ctx.stroke();
+      } else {
+        tri(tx + 1, horizon + 2, w * 0.12, h * 0.22, leaf);
+      }
+    }
+  }
+
+  if (raining) {
+    ctx.strokeStyle = 'rgba(255,255,255,.72)';
     ctx.lineWidth = 1;
-    for (let i = 0; i < 14; i++) {
-      const rx = x + ((i * 37) % Math.floor(w));
-      const ry = y + h * 0.15 + ((i * 53) % Math.floor(h * 0.35));
+    const n = Math.min(28, 8 + Math.round(prec / 25));
+    for (let i = 0; i < n; i++) {
+      const rx = x + ((i * 47) % Math.max(8, Math.floor(w)));
+      const ry = y + ((i * 29) % Math.max(8, Math.floor(h * 0.7)));
       ctx.beginPath();
       ctx.moveTo(rx, ry);
-      ctx.lineTo(rx - 2, ry + 7);
+      ctx.lineTo(rx - 2, ry + 8);
       ctx.stroke();
     }
   }
-  if (type.id === 'polar' || (type.id === 'tm' && season < -0.3)) {
-    ctx.fillStyle = 'rgba(255,255,255,.8)';
-    for (let i = 0; i < 16; i++) {
+  if (snowing || type.id === 'polar') {
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    for (let i = 0; i < 18; i++) {
       ctx.beginPath();
-      ctx.arc(x + ((i * 41) % Math.floor(w)), y + ((i * 29) % Math.floor(h * 0.7)), 1.6, 0, Math.PI * 2);
+      ctx.arc(x + ((i * 41) % Math.max(8, Math.floor(w))), y + ((i * 23) % Math.max(8, Math.floor(h * 0.85))), 1.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  // 标题
-  ctx.fillStyle = 'rgba(255,253,246,.82)';
-  roundRectPath(ctx, x + 6, y + 6, Math.min(w - 12, 96), 18, 4);
+
+  const label = `${type.name.replace('气候', '')} · ${month}月 ${temp}℃`;
+  setFont(ctx, 10, 700);
+  const tw = Math.min(w - 16, ctx.measureText(label).width + 12);
+  ctx.fillStyle = 'rgba(255,253,246,.9)';
+  roundRectPath(ctx, x + 6, y + 6, tw, 18, 4);
   ctx.fill();
-  setFont(ctx, 9.5, 600);
-  ctx.fillStyle = '#4a4236';
-  ctx.fillText(type.name, x + 11, y + 18);
+  ctx.fillStyle = '#3c342c';
+  ctx.fillText(label, x + 12, y + 19);
   ctx.restore();
 }
