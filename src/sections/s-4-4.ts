@@ -1,10 +1,32 @@
 import { el } from '../core/dom';
-import { C } from '../core/palette';
 import { createCanvas, drawGraticule, drawLand, equirect, roundRectPath } from '../core/canvasKit';
 import type { Section } from '../data/types';
 import { note, readout, segmented, slider } from '../ui/kit';
-import { CLIMATES, climateById, drawClimateChart, drawLandscape, type ClimateType } from './climate';
+import {
+  CLIMATES,
+  CLIMATE_ANCHORS,
+  drawClimateChart,
+  drawLandscape,
+  judgeClimate,
+  paintClimateCells,
+  sampleClimate,
+  type ClimateType,
+} from './climate';
 import { caption, cleanup, setFont, toast } from './helpers';
+
+const SHORT: Record<string, string> = {
+  trf: '热带雨林',
+  trs: '热带草原',
+  trd: '热带沙漠',
+  trm: '热带季风',
+  stm: '亚热带季风',
+  med: '地中海',
+  tm: '温带季风',
+  tem: '温带海洋性',
+  tec: '温带大陆性',
+  polar: '寒带',
+  high: '高原山地',
+};
 
 export const ch4_4: Section = {
   id: 'ch4-4',
@@ -27,79 +49,101 @@ export const ch4_4: Section = {
   hint: '判读气候图有顺序：先看最热月、最冷月定温度带，再看降水季节分配定类型。',
   build(stageHost, deck) {
     const c = createCanvas(stageHost);
-    const cap = caption(stageHost, '点一个气候区：看看它的气候资料图和景观。');
+    const cap = caption(stageHost, '点一种气候：先看最冷月、最热月，再看降水集中在哪一季。');
     let mode: 'map' | 'quiz' = 'map';
-    let selected: ClimateType | null = null;
+    let selected: ClimateType = CLIMATES[0];
     let month = 7;
+    let step: 'temp' | 'rain' | 'type' = 'temp';
 
     let quiz: { answer: ClimateType; options: ClimateType[]; picked: string | null } | null = null;
     let score = { right: 0, total: 0 };
 
-    const mapBox = () => {
-      const w = Math.max(160, Math.min(c.w - 24, Math.max(200, c.h - 190) * 2));
-      const h = w / 2;
-      return { x: (c.w - w) / 2, y: 50 + Math.max(0, (c.h - 200 - h) / 2), w, h };
-    };
+    const deckCovers = () => getComputedStyle(deck).position === 'absolute';
+
+    function layout() {
+      const reserve = deckCovers() ? Math.min(c.h * 0.62, Math.max(188, deck.offsetHeight + 14)) : 10;
+      const top = 34;
+      const avail = Math.max(160, c.h - top - reserve);
+      const mapH = Math.max(96, Math.min(avail * 0.5, (c.w - 28) / 2));
+      const mapW = Math.min(c.w - 24, mapH * 2);
+      const map = { x: (c.w - mapW) / 2, y: top, w: mapW, h: mapW / 2 };
+      const panelY = map.y + map.h + 8;
+      const panelH = Math.max(78, top + avail - panelY);
+      const landW = Math.max(96, Math.min(230, (c.w - 36) * 0.4, panelH * 1.7));
+      return {
+        map,
+        chart: { x: 12, y: panelY, w: c.w - 24 - landW - 8, h: panelH },
+        land: { x: c.w - 12 - landW, y: panelY, w: landW, h: panelH },
+      };
+    }
 
     function drawMap() {
       c.clear('#f6eedd');
       const ctx = c.ctx;
-      const m = mapBox();
+      const L = layout();
+      const m = L.map;
       ctx.save();
-      ctx.fillStyle = '#cfe0dc';
+      ctx.fillStyle = '#c5ddd8';
       roundRectPath(ctx, m.x, m.y, m.w, m.h, 8);
       ctx.fill();
       ctx.beginPath();
       roundRectPath(ctx, m.x, m.y, m.w, m.h, 8);
       ctx.clip();
       ctx.translate(m.x, m.y);
-      drawGraticule(ctx, m.w, m.h, { step: 30, color: 'rgba(255,255,255,.22)' });
-      drawLand(ctx, m.w, m.h, { fill: '#e9dfc6', stroke: 'rgba(105,90,62,.4)' });
+      drawGraticule(ctx, m.w, m.h, { step: 30, color: 'rgba(255,255,255,.28)' });
+      paintClimateCells(ctx, 0, 0, m.w, m.h, selected.id);
+      drawLand(ctx, m.w, m.h, { fill: 'rgba(0,0,0,0)', stroke: 'rgba(70,58,40,.55)', line: 1 });
 
-      // 气候区（椭圆，裁剪到陆地）
-      ctx.save();
-      ctx.beginPath();
       for (const cl of CLIMATES) {
-        for (const z of cl.zones) {
-          const p = equirect(z[0], z[1], m.w, m.h);
-          ctx.moveTo(p.x + (z[2] / 360) * m.w, p.y);
-          ctx.ellipse(p.x, p.y, (z[2] / 360) * m.w, (z[3] / 180) * m.h, 0, 0, Math.PI * 2);
-        }
-      }
-      ctx.clip();
-      for (const cl of CLIMATES) {
-        for (const z of cl.zones) {
-          const p = equirect(z[0], z[1], m.w, m.h);
-          ctx.fillStyle = cl.color;
-          ctx.globalAlpha = selected ? (selected.id === cl.id ? 0.95 : 0.4) : 0.62;
-          ctx.beginPath();
-          ctx.ellipse(p.x, p.y, (z[2] / 360) * m.w, (z[3] / 180) * m.h, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      ctx.globalAlpha = 1;
-      ctx.restore();
-
-      // 标签
-      for (const cl of CLIMATES) {
-        const z = cl.zones[0];
-        const p = equirect(z[0], z[1], m.w, m.h);
-        ctx.fillStyle = 'rgba(255,253,246,.8)';
-        const t = cl.name.replace('气候', '');
-        setFont(ctx, 8, 600);
+        const anchor = CLIMATE_ANCHORS[cl.id];
+        if (!anchor) continue;
+        const p = equirect(anchor[0], anchor[1], m.w, m.h);
+        const nudge: Record<string, [number, number]> = {
+          high: [-16, -4],
+          stm: [20, 12],
+          tm: [8, -14],
+          trm: [0, 12],
+          tec: [0, -10],
+          polar: [0, 12],
+          trd: [8, -6],
+        };
+        const n = nudge[cl.id] ?? [0, 0];
+        p.x += n[0];
+        p.y += n[1];
+        const on = cl.id === selected.id;
+        const t = SHORT[cl.id] ?? cl.name;
+        setFont(ctx, on ? 11 : 9, 700);
         const tw = ctx.measureText(t).width;
-        roundRectPath(ctx, p.x - tw / 2 - 3, p.y - 6, tw + 6, 11, 3);
+        ctx.globalAlpha = on ? 1 : 0.82;
+        ctx.fillStyle = on ? '#2f6f6a' : 'rgba(255,253,246,.92)';
+        roundRectPath(ctx, p.x - tw / 2 - 4, p.y - 8, tw + 8, 15, 3);
         ctx.fill();
-        ctx.fillStyle = '#3c352c';
+        ctx.fillStyle = on ? '#fffdf6' : '#3c352c';
         ctx.textAlign = 'center';
-        ctx.fillText(t, p.x, p.y + 2.5);
+        ctx.fillText(t, p.x, p.y + 3);
+        ctx.globalAlpha = 1;
       }
-      ctx.textAlign = 'left';
       ctx.restore();
-      setFont(ctx, 10, 600);
-      ctx.fillStyle = '#5b5040';
-      ctx.fillText('世界气候类型分布示意', m.x + 2, m.y - 8);
-      cap.textContent = '点一个气候区，右侧会显示它的气候资料图和景观。';
+      ctx.textAlign = 'left';
+      setFont(ctx, 11, 700);
+      ctx.fillStyle = '#4a4236';
+      ctx.fillText('世界气候类型分布示意（边界已简化）', m.x + 2, m.y - 8);
+
+      ctx.fillStyle = 'rgba(255,253,246,.94)';
+      roundRectPath(ctx, L.chart.x, L.chart.y, L.chart.w, L.chart.h, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(140,115,80,.28)';
+      ctx.stroke();
+      drawClimateChart(ctx, L.chart.x + 4, L.chart.y + 4, L.chart.w - 8, L.chart.h - 8, selected, month - 1, {
+        compact: L.chart.h < 130,
+        step,
+      });
+      drawLandscape(ctx, L.land.x, L.land.y, L.land.w, L.land.h, selected, month);
+
+      const read = judgeClimate(selected);
+      const line =
+        step === 'temp' ? read.beltWhy : step === 'rain' ? read.rainWhy : read.conclusion;
+      cap.textContent = `${selected.name} · ${month} 月 ${selected.temp[month - 1]}℃ / ${selected.prec[month - 1]} mm。${line}`;
     }
 
     function drawQuiz() {
@@ -107,27 +151,31 @@ export const ch4_4: Section = {
       const ctx = c.ctx;
       if (!quiz) newQuiz();
       const q = quiz!;
-      const w = Math.max(160, Math.min(c.w - 30, 380));
-      const h = Math.min(c.h - 220, 240);
+      const w = Math.max(180, Math.min(c.w - 36, 460));
+      const h = Math.min(c.h - 210, 280);
       const x = (c.w - w) / 2;
-      const y = 58;
-      ctx.fillStyle = 'rgba(255,253,246,.9)';
-      roundRectPath(ctx, x - 10, y - 34, w + 20, h + 60, 10);
+      const y = 56;
+      ctx.fillStyle = 'rgba(255,253,246,.94)';
+      roundRectPath(ctx, x - 12, y - 36, w + 24, h + 78, 10);
       ctx.fill();
       ctx.strokeStyle = 'rgba(140,115,80,.3)';
       ctx.stroke();
-      setFont(ctx, 11, 700);
+      setFont(ctx, 13, 700);
       ctx.fillStyle = '#4a4236';
-      ctx.fillText('看图猜气候：这幅图最可能是哪一种？', x, y - 14);
+      ctx.fillText('看图猜气候：先判温度带，再看降水季节', x, y - 14);
       drawClimateChart(ctx, x, y, w, h, q.answer, -1);
-      setFont(ctx, 9, 500);
+      setFont(ctx, 11, 500);
       ctx.fillStyle = '#8a7c63';
-      ctx.fillText('气温曲线（红）与降水柱（蓝）', x, y + h + 14);
+      ctx.fillText('红线是气温，蓝柱是降水。', x, y + h + 16);
       if (q.picked) {
         const right = q.picked === q.answer.id;
-        setFont(ctx, 11, 700);
+        const read = judgeClimate(q.answer);
+        setFont(ctx, 13, 700);
         ctx.fillStyle = right ? '#2f6f6a' : '#c2714f';
-        ctx.fillText(right ? '答对了！' : `不对，应该是「${q.answer.name}」`, x, y + h + 34);
+        ctx.fillText(right ? '答对了。' : `应该是「${q.answer.name}」。`, x, y + h + 36);
+        setFont(ctx, 11, 500);
+        ctx.fillStyle = '#5b5142';
+        ctx.fillText(`${read.beltWhy}。${read.rainWhy}。`, x, y + h + 54);
       }
       cap.textContent = '先看最热月、最冷月，再看降水集中在哪个季节。';
     }
@@ -142,145 +190,153 @@ export const ch4_4: Section = {
     function draw() {
       if (mode === 'map') drawMap();
       else drawQuiz();
-      if (mode === 'map' && selected) drawInline(selected, month);
     }
     c.onFrame = draw;
 
     c.canvas.addEventListener('pointerup', (ev) => {
       if (mode !== 'map') return;
-      const m = mapBox();
+      const m = layout().map;
       const r = c.canvas.getBoundingClientRect();
       const x = ev.clientX - r.left;
       const y = ev.clientY - r.top;
+      if (x < m.x || y < m.y || x > m.x + m.w || y > m.y + m.h) return;
       const lon = ((x - m.x) / m.w) * 360 - 180;
       const lat = 90 - ((y - m.y) / m.h) * 180;
-      let best: ClimateType | null = null;
-      let bestD = 1e9;
-      for (const cl of CLIMATES) {
-        for (const z of cl.zones) {
-          const dx = (lon - z[0]) / z[2];
-          const dy = (lat - z[1]) / z[3];
-          const d = dx * dx + dy * dy;
-          if (d < 1 && d < bestD) {
-            bestD = d;
-            best = cl;
-          }
-        }
-      }
-      if (best) {
-        selected = best;
-        drawMap();
-        drawInline(best, month);
-        descEl.textContent = `${best.name}：${best.desc}`;
-        toast(stageHost, best.name, 1400);
-      }
+      const hit = sampleClimate(lon, lat);
+      if (!hit) return;
+      selected = hit;
+      syncChips();
+      syncReadout();
+      draw();
+      toast(stageHost, hit.name, 1200);
     });
 
-    // 控制台
     const modeRow = el('div');
     deck.appendChild(modeRow);
     const body = el('div', { class: 'ctl-group' });
     deck.appendChild(body);
 
-    const inline = el('canvas', { class: 'inline-chart' });
-    const descEl = el('p', { class: 'ctl-note', text: '点地图上的气候区，这里会出现气候资料图和景观。' });
+    const info = readout(body, [
+      { key: 'belt', label: '温度带', value: '—' },
+      { key: 'rain', label: '降水', value: '—' },
+      { key: 'type', label: '判读', value: '—' },
+    ]);
+    const chipRow = el('div', { class: 'chip-row' });
+    const chipBtns: HTMLButtonElement[] = [];
+    for (const cl of CLIMATES) {
+      const b = el('button', {
+        class: `chip${cl.id === selected.id ? ' on' : ''}`,
+        type: 'button',
+        text: SHORT[cl.id] ?? cl.name,
+      }) as HTMLButtonElement;
+      b.style.borderColor = cl.color;
+      b.addEventListener('click', () => {
+        selected = cl;
+        syncChips();
+        syncReadout();
+        draw();
+      });
+      chipBtns.push(b);
+      chipRow.appendChild(b);
+    }
+    body.appendChild(chipRow);
 
-    function drawInline(type: ClimateType, mth: number) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = inline.clientWidth || 260;
-      const h = inline.clientHeight || 120;
-      inline.width = w * dpr;
-      inline.height = h * dpr;
-      const ctx = inline.getContext('2d')!;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      const chartW = Math.round(w * 0.56);
-      drawClimateChart(ctx, 0, 0, chartW, h - 2, type, mth - 1, { compact: true });
-      drawLandscape(ctx, chartW + 8, 0, w - chartW - 8, h - 2, type, mth);
+    function syncChips() {
+      chipBtns.forEach((b, i) => b.classList.toggle('on', CLIMATES[i].id === selected.id));
     }
 
-    function renderDeck() {
-      body.innerHTML = '';
-      if (mode === 'map') {
-        body.appendChild(inline);
-        body.appendChild(descEl);
-        slider(body, {
-          label: '月份（景观与指针）',
-          min: 1,
-          max: 12,
-          step: 1,
-          value: month,
-          format: (v) => `${v} 月`,
-          onInput: (v) => {
-            month = v;
-            if (selected) drawInline(selected, v);
-          },
-        });
-        note(body, '气候图与景观为原创示意；资料图数据为教材常见口径的约值。');
-      } else {
-        const row = el('div', { class: 'chip-row' });
-        quiz?.options.forEach((o, i) => {
-          const b = el('button', { class: 'chip', type: 'button', text: o.name });
-          b.addEventListener('click', () => {
-            if (!quiz || quiz.picked) return;
-            quiz.picked = o.id;
-            score.total++;
-            if (o.id === quiz.answer.id) score.right++;
-            scoreEl.textContent = `已答 ${score.total} 题，答对 ${score.right} 题`;
-            drawQuiz();
-            quizDeck();
-          });
-          row.appendChild(b);
-        });
-        body.appendChild(row);
-        scoreEl.textContent = `已答 ${score.total} 题，答对 ${score.right} 题`;
-        body.appendChild(scoreEl);
-        const next = el('button', { class: 'btn solid', type: 'button', text: '下一题' });
-        next.addEventListener('click', () => {
-          newQuiz();
-          drawQuiz();
-          quizDeck();
-        });
-        body.appendChild(next);
-        note(body, '判断顺序：最热月 / 最冷月 → 温度带；降水季节 → 类型。');
-      }
+    function syncReadout() {
+      const read = judgeClimate(selected);
+      info.set('belt', read.belt);
+      info.set('rain', `${read.rain}（约 ${read.year} mm）`);
+      info.set('type', step === 'type' ? selected.name : '先完成前两步');
+      if (step === 'type') info.set('type', selected.name);
+      descEl.textContent =
+        step === 'temp' ? read.beltWhy : step === 'rain' ? `${read.rainWhy}。${selected.desc}` : `${read.conclusion}。${selected.desc}`;
     }
+
+    const descEl = el('p', { class: 'ctl-note', text: '' });
+
+    const stepRow = el('div', { class: 'seg-row' });
+    const steps: { v: 'temp' | 'rain' | 'type'; label: string }[] = [
+      { v: 'temp', label: '① 定温度带' },
+      { v: 'rain', label: '② 看降水' },
+      { v: 'type', label: '③ 定类型' },
+    ];
+    const stepBtns: HTMLButtonElement[] = [];
+    for (const s of steps) {
+      const b = el('button', { class: `seg-btn${s.v === step ? ' on' : ''}`, type: 'button', text: s.label }) as HTMLButtonElement;
+      b.addEventListener('click', () => {
+        step = s.v;
+        stepBtns.forEach((n) => n.classList.toggle('on', n === b));
+        syncReadout();
+        draw();
+      });
+      stepBtns.push(b);
+      stepRow.appendChild(b);
+    }
+    body.appendChild(stepRow);
+    body.appendChild(descEl);
+
+    const monthSlider = slider(body, {
+      label: '月份（景观与资料图）',
+      min: 1,
+      max: 12,
+      step: 1,
+      value: month,
+      format: (v) => `${v} 月`,
+      onInput: (v) => {
+        month = v;
+        draw();
+      },
+    });
+    const foot = note(body, '分布和景观为原创示意；资料图是教材常见口径的约值。拖月份，看干湿和雨雪怎么变。');
 
     const scoreEl = el('p', { class: 'ctl-note', text: '' });
 
+    function showMapControls(on: boolean) {
+      chipRow.style.display = on ? '' : 'none';
+      stepRow.style.display = on ? '' : 'none';
+      descEl.style.display = on ? '' : 'none';
+      info.row.style.display = on ? '' : 'none';
+      monthSlider.el.style.display = on ? '' : 'none';
+      foot.style.display = on ? '' : 'none';
+      scoreEl.style.display = on ? 'none' : '';
+    }
+
     function quizDeck() {
-      if (!quiz) return;
-      const row = body.querySelector('.chip-row');
-      if (!row) return;
-      body.innerHTML = '';
-      const newRow = el('div', { class: 'chip-row' });
+      const old = body.querySelector('.quiz-only');
+      old?.remove();
+      if (mode !== 'quiz' || !quiz) return;
+      const box = el('div', { class: 'quiz-only' });
+      const row = el('div', { class: 'chip-row' });
       quiz.options.forEach((o) => {
-        const b = el('button', {
-          class: `chip${quiz!.picked === o.id ? (o.id === quiz!.answer.id ? ' on' : '') : ''}`,
-          type: 'button',
-          text: o.name,
-        });
+        const picked = quiz!.picked;
+        const mark = picked ? (o.id === quiz!.answer.id ? ' on' : picked === o.id ? ' on' : '') : '';
+        const b = el('button', { class: `chip${mark}`, type: 'button', text: o.name });
+        if (picked && o.id !== quiz!.answer.id && picked === o.id) b.style.borderColor = '#c2714f';
         b.addEventListener('click', () => {
-          if (quiz!.picked) return;
-          quiz!.picked = o.id;
+          if (!quiz || quiz.picked) return;
+          quiz.picked = o.id;
           score.total++;
-          if (o.id === quiz!.answer.id) score.right++;
-          drawQuiz();
+          if (o.id === quiz.answer.id) score.right++;
+          draw();
           quizDeck();
         });
-        newRow.appendChild(b);
+        row.appendChild(b);
       });
-      body.appendChild(newRow);
+      box.appendChild(row);
       scoreEl.textContent = `已答 ${score.total} 题，答对 ${score.right} 题`;
-      body.appendChild(scoreEl);
+      box.appendChild(scoreEl);
       const next = el('button', { class: 'btn solid', type: 'button', text: '下一题' });
       next.addEventListener('click', () => {
         newQuiz();
-        drawQuiz();
+        draw();
         quizDeck();
       });
-      body.appendChild(next);
-      note(body, '判断顺序：最热月 / 最冷月 → 温度带；降水季节 → 类型。');
+      box.appendChild(next);
+      note(box, '答完会写出温度带和降水季节，方便对照自己的判断顺序。');
+      body.appendChild(box);
     }
 
     segmented(modeRow, {
@@ -292,13 +348,14 @@ export const ch4_4: Section = {
       onChange: (v) => {
         mode = v as typeof mode;
         if (mode === 'quiz' && !quiz) newQuiz();
-        renderDeck();
-        draw();
+        showMapControls(mode === 'map');
         if (mode === 'quiz') quizDeck();
+        else body.querySelector('.quiz-only')?.remove();
+        draw();
       },
     });
 
-    renderDeck();
+    syncReadout();
     draw();
 
     return () => c.destroy();

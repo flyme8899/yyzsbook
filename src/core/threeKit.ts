@@ -1,5 +1,6 @@
 /** Three.js 舞台：柔和光、低多边形材质、自写轨道控件（鼠标 / 触摸 / 双指缩放） */
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { C, H } from './palette';
 
 export type Stage = {
@@ -119,7 +120,16 @@ export function clamp(v: number, a: number, b: number) {
 
 export function createStage(
   host: HTMLElement,
-  opts: { fov?: number; dist?: number; minDist?: number; maxDist?: number; autoRotate?: number; shadows?: boolean } = {},
+  opts: {
+    fov?: number;
+    dist?: number;
+    minDist?: number;
+    maxDist?: number;
+    autoRotate?: number;
+    shadows?: boolean;
+    /** 场景模型用：环境反射 + 色调映射 + 更细的阴影 */
+    rich?: boolean;
+  } = {},
 ): Stage {
   const scene = new THREE.Scene();
   scene.background = null;
@@ -158,6 +168,27 @@ export function createStage(
   const fill = new THREE.DirectionalLight(0xd9e6e4, 0.5);
   fill.position.set(-6, 3, -5);
   scene.add(fill);
+
+  let envTex: THREE.Texture | null = null;
+  if (opts.rich) {
+    const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.42;
+    hemi.intensity = 0.95;
+    hemi.groundColor.set(0x7d6f58);
+    key.intensity = 2.5;
+    key.color.set(0xffeccc);
+    key.position.set(6, 9, 5);
+    key.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+    key.shadow.normalBias = 0.02;
+    key.shadow.bias = -0.0004;
+    fill.intensity = 0.35;
+  }
 
   const root = new THREE.Group();
   scene.add(root);
@@ -239,6 +270,7 @@ export function createStage(
           mat.dispose();
         }
       });
+      envTex?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },
@@ -371,14 +403,74 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.closePath();
 }
 
-/** 低多边形圆锥树、方块房子等小零件 */
+/** 低多边形针叶树 */
 export function lowPolyTree(h = 1, color = H.green) {
   const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * h, 0.07 * h, 0.3 * h, 5), matte(0x8a6f52));
-  trunk.position.y = 0.15 * h;
-  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.28 * h, 0.85 * h, 6), matte(color));
-  crown.position.y = 0.7 * h;
-  crown.castShadow = true;
-  g.add(trunk, crown);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * h, 0.07 * h, 0.32 * h, 6), matte(0x7a5a3c));
+  trunk.position.y = 0.16 * h;
+  trunk.castShadow = true;
+  const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.32 * h, 0.48 * h, 7), matte(color));
+  c1.position.y = 0.48 * h;
+  c1.castShadow = true;
+  const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.24 * h, 0.4 * h, 7), matte(color));
+  c2.position.y = 0.78 * h;
+  c2.castShadow = true;
+  g.add(trunk, c1, c2);
+  return g;
+}
+
+/** 阔叶树：树冠分成几团，避免一棵树只是一个圆锥 */
+export function broadleaf(h = 1, color = H.green) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * h, 0.075 * h, 0.42 * h, 6), matte(0x7a5a3c));
+  trunk.position.y = 0.21 * h;
+  trunk.castShadow = true;
+  const leaf = matte(color);
+  const a = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28 * h, 1), leaf);
+  a.position.y = 0.58 * h;
+  a.castShadow = true;
+  const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.18 * h, 0), matte(color));
+  b.position.set(0.16 * h, 0.64 * h, 0.05 * h);
+  b.castShadow = true;
+  const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16 * h, 0), matte(color));
+  c.position.set(-0.14 * h, 0.52 * h, -0.05 * h);
+  c.castShadow = true;
+  g.add(trunk, a, b, c);
+  return g;
+}
+
+/** 双坡屋顶的低矮房屋（乡村、小镇），不是方块上扣一个棱锥 */
+export function gableHouse(
+  o: { w?: number; d?: number; wallH?: number; wall?: number; roof?: number } = {},
+) {
+  const w = o.w ?? 1.25;
+  const d = o.d ?? 1.05;
+  const wallH = o.wallH ?? 0.82;
+  const g = new THREE.Group();
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), matte(o.wall ?? 0xefe2c9));
+  wall.position.y = wallH / 2;
+  wall.castShadow = true;
+  wall.receiveShadow = true;
+  const roofH = Math.max(0.34, wallH * 0.46);
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2 - 0.08, 0);
+  shape.lineTo(w / 2 + 0.08, 0);
+  shape.lineTo(0, roofH);
+  shape.closePath();
+  const roofGeo = new THREE.ExtrudeGeometry(shape, { depth: d + 0.18, bevelEnabled: false });
+  roofGeo.translate(0, 0, -(d + 0.18) / 2);
+  roofGeo.computeVertexNormals();
+  const roof = new THREE.Mesh(roofGeo, matte(o.roof ?? 0xa8674f));
+  roof.position.y = wallH;
+  roof.castShadow = true;
+  const door = new THREE.Mesh(new THREE.BoxGeometry(w * 0.16, wallH * 0.46, 0.04), matte(0x6e5338));
+  door.position.set(-w * 0.12, wallH * 0.22, d / 2 + 0.02);
+  const glass = matte(0x9ec4c6, { flat: false, rough: 0.22 });
+  const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.16, wallH * 0.2, 0.04), glass);
+  win.position.set(w * 0.24, wallH * 0.58, d / 2 + 0.02);
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.12, roofH * 0.72, 0.12), matte(0x8a6a52));
+  chimney.position.set(w * 0.26, wallH + roofH * 0.42, -d * 0.12);
+  chimney.castShadow = true;
+  g.add(wall, roof, door, win, chimney);
   return g;
 }
