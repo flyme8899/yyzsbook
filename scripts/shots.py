@@ -36,6 +36,9 @@ async def main():
         # mobile
         mob = await browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
         mob.on("pageerror", lambda e: errors.append(f"mob pageerror: {e}"))
+        await mob.goto("http://127.0.0.1:4173/#/", wait_until="networkidle")
+        await mob.wait_for_timeout(800)
+        await mob.screenshot(path="shots/mobile-shelf.png")
         for sid in ["first-class", "ch1-2", "ch2-2", "ch4-4"]:
             await mob.goto(f"http://127.0.0.1:4173/#/s/{sid}", wait_until="networkidle")
             await mob.wait_for_timeout(1200)

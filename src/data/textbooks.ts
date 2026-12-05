@@ -1,7 +1,8 @@
 /**
  * 选书页用的课本目录。
  * 只记录书名、科目、册次和课文标题，方便对照纸质课本。
- * 不收录课文正文。历史课文标题与页码按 2024 年秋修订的七年级上册目录。
+ * 不收录课文正文。书桌上每一科只放现在做好的一册。
+ * 历史课文标题与页码按 2024 年秋修订的七年级上册目录。
  */
 
 export type ShelfBook = {
@@ -12,7 +13,7 @@ export type ShelfBook = {
   volume: string;
   edition: string;
   product: string;
-  /** public/assets/textbook/covers/ 下的正式封面，只用于选书卡片 */
+  /** public/assets/textbook/covers/ 下的正式封面，只铺在书桌的书面上 */
   cover: string;
   href: string;
   tint: string;
@@ -37,7 +38,7 @@ const geoBook: ShelfBook = {
   cover: 'geo-7a-2024-cover.jpg',
   href: '#/geo',
   tint: '#2f6f6a',
-  enter: '进入课堂地理小册',
+  enter: '拿起来，进入小册',
   note: '下一层是现有的章节互动：封面、目录和每一节都还在。',
 };
 
@@ -52,7 +53,7 @@ const histBook: ShelfBook = {
   cover: 'hist-7a-2024-cover.jpg',
   href: '#/hist',
   tint: '#a8674f',
-  enter: '进入单元与课文',
+  enter: '拿起来，进入课文',
   note: '下一层是单元和课文目录。第2课的互动场景在另一份草稿里。',
 };
 
